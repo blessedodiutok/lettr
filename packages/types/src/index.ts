@@ -29,6 +29,7 @@ export enum PropertyType {
   TERRACE        = 'TERRACE',
   SEMI_DETACHED  = 'SEMI_DETACHED',
   DETACHED       = 'DETACHED',
+  LAND           = 'LAND',
 }
 
 export enum ListingStatus {
@@ -38,6 +39,82 @@ export enum ListingStatus {
   TAKEN       = 'TAKEN',
   SUSPENDED   = 'SUSPENDED',
   ARCHIVED    = 'ARCHIVED',
+  PENDING_REVIEW = 'PENDING_REVIEW',
+  EXPIRED     = 'EXPIRED',
+}
+
+// ── Marketplace (Stage B) ─────────────────────────
+
+export enum DealType {
+  RENT = 'RENT',
+  SALE = 'SALE',
+}
+
+export enum ListerType {
+  OWNER     = 'OWNER',
+  AGENT     = 'AGENT',
+  DEVELOPER = 'DEVELOPER',
+}
+
+export enum TitleType {
+  CERTIFICATE_OF_OCCUPANCY = 'CERTIFICATE_OF_OCCUPANCY',
+  GOVERNORS_CONSENT        = 'GOVERNORS_CONSENT',
+  REGISTERED_CONVEYANCE    = 'REGISTERED_CONVEYANCE',
+  DEED_OF_ASSIGNMENT       = 'DEED_OF_ASSIGNMENT',
+  GAZETTE                  = 'GAZETTE',
+  EXCISION                 = 'EXCISION',
+  SURVEY_PLAN_ONLY         = 'SURVEY_PLAN_ONLY',
+  OTHER                    = 'OTHER',
+}
+
+export enum LandUse {
+  RESIDENTIAL  = 'RESIDENTIAL',
+  COMMERCIAL   = 'COMMERCIAL',
+  MIXED_USE    = 'MIXED_USE',
+  AGRICULTURAL = 'AGRICULTURAL',
+  INDUSTRIAL   = 'INDUSTRIAL',
+}
+
+export enum LandTerrain {
+  DRY     = 'DRY',
+  WETLAND = 'WETLAND',
+  MIXED   = 'MIXED',
+}
+
+/** What a payment is for. RENT uses the escrowed Payment model; the rest use MarketplacePayment. */
+export enum PaymentPurpose {
+  RENT                   = 'RENT',
+  LISTING_FEE            = 'LISTING_FEE',
+  PROMOTION              = 'PROMOTION',
+  AGENT_SUBSCRIPTION     = 'AGENT_SUBSCRIPTION',
+  DEVELOPER_SUBSCRIPTION = 'DEVELOPER_SUBSCRIPTION',
+  VERIFICATION_REPORT    = 'VERIFICATION_REPORT',
+  RESERVATION_DEPOSIT    = 'RESERVATION_DEPOSIT',
+}
+
+export enum PromotionPlan {
+  FEATURED_7_DAYS  = 'FEATURED_7_DAYS',
+  FEATURED_30_DAYS = 'FEATURED_30_DAYS',
+}
+
+export enum ReportReason {
+  SCAM          = 'SCAM',
+  MISLEADING    = 'MISLEADING',
+  ALREADY_TAKEN = 'ALREADY_TAKEN',
+  DUPLICATE     = 'DUPLICATE',
+  WRONG_PRICE   = 'WRONG_PRICE',
+  OFFENSIVE     = 'OFFENSIVE',
+  OTHER         = 'OTHER',
+}
+
+export enum VerificationKind {
+  IDENTITY            = 'IDENTITY',
+  OWNERSHIP           = 'OWNERSHIP',
+  TITLE_DOCUMENT      = 'TITLE_DOCUMENT',
+  LAND_SURVEY         = 'LAND_SURVEY',
+  REGISTRY_SEARCH     = 'REGISTRY_SEARCH',
+  PHYSICAL_INSPECTION = 'PHYSICAL_INSPECTION',
+  AGENT_REGISTRATION  = 'AGENT_REGISTRATION',
 }
 
 export enum PaymentStatus {
@@ -168,6 +245,10 @@ export interface PublicUser {
 export interface LandlordProfile extends BaseEntity {
   userId: string;
   businessName: string | null;
+  listerType: ListerType;
+  cacNumber: string | null;
+  professionalLicence: string | null;
+  officeAddress: string | null;
   bio: string | null;
   verificationStatus: VerificationStatus;
   verifiedAt: string | null;
@@ -239,8 +320,18 @@ export interface Property extends BaseEntity {
   isServiced: boolean;
   isNewBuild: boolean;
   yearBuilt: number | null;
+  titleType: TitleType | null;
+  landDetails: LandDetails | null;
   photos: PropertyPhoto[];
   amenities: Amenity[];
+}
+
+export interface LandDetails {
+  landUse: LandUse;
+  plots: number | null;
+  terrain: LandTerrain | null;
+  isFenced: boolean;
+  hasRoadAccess: boolean;
 }
 
 // ─────────────────────────────────────────────
@@ -251,8 +342,15 @@ export interface Listing extends BaseEntity {
   propertyId: string;
   landlordId: string;
   status: ListingStatus;
-  annualRent: number;
-  cautionFee: number;
+  dealType: DealType;
+  /** Annual rent for RENT, asking price for SALE. */
+  price: number;
+  isPriceNegotiable: boolean;
+  /** Always set for RENT listings, null for SALE. */
+  annualRent: number | null;
+  cautionFee: number | null;
+  expiresAt: string | null;
+  promotedUntil: string | null;
   agencyFee: number;
   serviceCharge: number;
   legalFee: number;
@@ -271,7 +369,7 @@ export interface Listing extends BaseEntity {
   landlord: PublicUser & {
     landlordProfile: Pick<
       LandlordProfile,
-      'verificationStatus' | 'averageRating' | 'totalReviews' | 'totalRentalsCompleted'
+      'verificationStatus' | 'averageRating' | 'totalReviews' | 'totalRentalsCompleted' | 'listerType'
     > | null;
   };
   // Computed fields added by the API service layer
@@ -295,6 +393,17 @@ export interface ListingMapPin {
 }
 
 export interface ListingSearchParams {
+  /** Defaults to RENT, so older clients only ever see rentals. */
+  dealType?: DealType;
+  category?: 'homes' | 'land';
+  minPrice?: number;
+  maxPrice?: number;
+  minSize?: number;
+  maxSize?: number;
+  titleType?: TitleType;
+  landUse?: LandUse;
+  listerType?: ListerType;
+  verifiedOnly?: boolean;
   state?: string;
   lga?: string;
   neighbourhood?: string;
@@ -311,6 +420,8 @@ export interface ListingSearchParams {
 
 export interface PaginatedListings {
   listings: Listing[];
+  /** Promoted listings that match the search, shown above page 1. */
+  featured?: Listing[];
   pagination: {
     page: number;
     limit: number;
@@ -603,6 +714,63 @@ export const PROPERTY_TYPE_LABELS: Record<PropertyType, string> = {
   TERRACE: 'Terrace',
   SEMI_DETACHED: 'Semi-detached house',
   DETACHED: 'Detached house',
+  LAND: 'Land',
+};
+
+export const DEAL_TYPE_LABELS: Record<DealType, string> = {
+  RENT: 'For rent',
+  SALE: 'For sale',
+};
+
+export const LISTER_TYPE_LABELS: Record<ListerType, string> = {
+  OWNER: 'Owner',
+  AGENT: 'Agent',
+  DEVELOPER: 'Developer',
+};
+
+export const TITLE_TYPE_LABELS: Record<TitleType, string> = {
+  CERTIFICATE_OF_OCCUPANCY: 'Certificate of Occupancy (C of O)',
+  GOVERNORS_CONSENT: "Governor's Consent",
+  REGISTERED_CONVEYANCE: 'Registered Conveyance',
+  DEED_OF_ASSIGNMENT: 'Deed of Assignment',
+  GAZETTE: 'Gazette',
+  EXCISION: 'Excision',
+  SURVEY_PLAN_ONLY: 'Survey plan only',
+  OTHER: 'Other document',
+};
+
+export const LAND_USE_LABELS: Record<LandUse, string> = {
+  RESIDENTIAL: 'Residential',
+  COMMERCIAL: 'Commercial',
+  MIXED_USE: 'Mixed use',
+  AGRICULTURAL: 'Agricultural',
+  INDUSTRIAL: 'Industrial',
+};
+
+export const LAND_TERRAIN_LABELS: Record<LandTerrain, string> = {
+  DRY: 'Dry land',
+  WETLAND: 'Wetland (needs sand-filling)',
+  MIXED: 'Partly dry',
+};
+
+export const REPORT_REASON_LABELS: Record<ReportReason, string> = {
+  SCAM: 'Looks like a scam (e.g. asks for money before a viewing)',
+  MISLEADING: "Photos or details don't match",
+  ALREADY_TAKEN: 'Already let or sold',
+  DUPLICATE: 'Duplicate of another listing',
+  WRONG_PRICE: 'Wrong price',
+  OFFENSIVE: 'Offensive content',
+  OTHER: 'Something else',
+};
+
+export const VERIFICATION_KIND_LABELS: Record<VerificationKind, string> = {
+  IDENTITY: 'Identity checked',
+  OWNERSHIP: 'Ownership or authority checked',
+  TITLE_DOCUMENT: 'Title document reviewed',
+  LAND_SURVEY: 'Survey plan charted',
+  REGISTRY_SEARCH: 'Land registry search',
+  PHYSICAL_INSPECTION: 'Visited in person',
+  AGENT_REGISTRATION: 'Business registration checked',
 };
 
 export const AMENITY_GROUPS: ReadonlyArray<{ label: string; items: ReadonlyArray<{ type: AmenityType; label: string }> }> = [

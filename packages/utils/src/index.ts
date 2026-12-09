@@ -116,6 +116,30 @@ const LISTING_STATUS: Record<string, StatusMeta> = {
   TAKEN: { label: "Let", tone: "info" },
   SUSPENDED: { label: "Suspended", tone: "bad" },
   ARCHIVED: { label: "Archived", tone: "neutral" },
+  PENDING_REVIEW: { label: "In review", tone: "warn" },
+  EXPIRED: { label: "Expired", tone: "neutral" },
+};
+
+const MARKETPLACE_PAYMENT_STATUS: Record<string, StatusMeta> = {
+  PENDING: { label: "Awaiting payment", tone: "warn" },
+  SUCCEEDED: { label: "Paid", tone: "ok" },
+  FAILED: { label: "Failed", tone: "bad" },
+  REFUNDED: { label: "Refunded", tone: "neutral" },
+  CANCELLED: { label: "Cancelled", tone: "neutral" },
+};
+
+const REPORT_STATUS: Record<string, StatusMeta> = {
+  OPEN: { label: "Open", tone: "bad" },
+  ACTIONED: { label: "Actioned", tone: "ok" },
+  DISMISSED: { label: "Dismissed", tone: "neutral" },
+};
+
+const CHECK_STATUS: Record<string, StatusMeta> = {
+  REQUESTED: { label: "Requested", tone: "neutral" },
+  IN_PROGRESS: { label: "In progress", tone: "info" },
+  PASSED: { label: "Passed", tone: "ok" },
+  FAILED: { label: "Failed", tone: "bad" },
+  CANCELLED: { label: "Cancelled", tone: "neutral" },
 };
 
 const INQUIRY_STATUS: Record<string, StatusMeta> = {
@@ -159,6 +183,9 @@ const STATUS_TABLES = {
   payment: PAYMENT_STATUS,
   verification: VERIFICATION_STATUS,
   dispute: DISPUTE_STATUS,
+  marketplacePayment: MARKETPLACE_PAYMENT_STATUS,
+  report: REPORT_STATUS,
+  check: CHECK_STATUS,
 } as const;
 
 export type StatusKind = keyof typeof STATUS_TABLES;
@@ -166,6 +193,95 @@ export type StatusKind = keyof typeof STATUS_TABLES;
 export function getStatusMeta(kind: StatusKind, status: string): StatusMeta {
   return STATUS_TABLES[kind][status] ?? { label: enumToLabel(status), tone: "neutral" };
 }
+
+/** Listing status in words that fit the deal: a taken sale listing is "Sold", not "Let". */
+export function getListingStatusMeta(status: string, dealType: string = "RENT"): StatusMeta {
+  if (status === "TAKEN" && dealType === "SALE") return { label: "Sold", tone: "info" };
+  return getStatusMeta("listing", status);
+}
+
+// ─────────────────────────────────────────────
+// MARKETPLACE RULES (Stage B) — the only place marketplace prices live
+// ─────────────────────────────────────────────
+
+export type PromotionPlanKey = "FEATURED_7_DAYS" | "FEATURED_30_DAYS";
+
+export const MARKETPLACE_RULES = {
+  /** A published sale or land listing stays live this long, then expires until renewed. */
+  saleListingDays: 60,
+  /** Fee in Naira for each sale-listing period, after the free ones. */
+  saleListingFee: 10_000,
+  /** Sale or land listings each account may publish free before the fee applies. */
+  freeSaleListings: 1,
+  /** Rentals stay free to list while the marketplace builds supply. */
+  rentalListingFee: 0,
+  promotionPlans: {
+    FEATURED_7_DAYS: { days: 7, price: 7_500, label: "Featured for 7 days" },
+    FEATURED_30_DAYS: { days: 30, price: 25_000, label: "Featured for 30 days" },
+  } satisfies Record<PromotionPlanKey, { days: number; price: number; label: string }>,
+  /** Open reports from different people that take a sale listing off the market until reviewed. */
+  reportsToHold: 3,
+  /** Promoted listings shown above the first page of search results. */
+  featuredSlots: 3,
+  minSalePrice: 500_000,
+  minLandSizeSqm: 50,
+} as const;
+
+/** "LAND" → "land"; every other property type is a home. */
+export function categoryOf(propertyType: string): "land" | "homes" {
+  return propertyType === "LAND" ? "land" : "homes";
+}
+
+/** Headline price for a card: "₦4,500,000 / year" for rentals, "₦85,000,000" for sales. */
+export function formatListingPrice(listing: { dealType?: string; price?: number | null; annualRent?: number | null }): string {
+  const amount = Number(listing.price ?? listing.annualRent ?? 0);
+  return listing.dealType === "SALE" ? formatCurrency(amount) : `${formatCurrency(amount)} / year`;
+}
+
+// ─────────────────────────────────────────────
+// MODERATION — automatic checks run when a listing is published
+// ─────────────────────────────────────────────
+
+/** Flags that hold a listing for admin review instead of publishing it. */
+export const HOLD_FLAGS = ["SCAM_PHRASE", "CONTACT_DETAILS", "DUPLICATE_OTHER_LISTER"] as const;
+export type ModerationFlag = (typeof HOLD_FLAGS)[number] | "DUPLICATE_OWN";
+
+/** Phrases that appear in rental and land scams: money before a viewing, or pressure to pay off-platform. */
+const SCAM_PATTERNS = [
+  /pay(ment)?\s+(before|for)\s+(the\s+)?(inspection|viewing|visit)/i,
+  /inspection\s+fee/i,
+  /viewing\s+fee/i,
+  /send\s+(the\s+)?money/i,
+  /western\s+union|moneygram|gift\s*card|bitcoin|usdt|crypto/i,
+  /pay\s+(directly|outside|off)\s*(lettr|the\s+(app|platform|site))?/i,
+  /urgent(ly)?\s+(sale|need)\s+of\s+money/i,
+];
+
+/** Phone numbers, emails and messaging handles: contact stays in Lettr's messages. */
+const CONTACT_PATTERNS = [
+  // 0803 123 4567, +234 803 123 4567, 08031234567
+  /(\+?234|\b0)[\s-]?[789][01]\d[\s-]?\d{3}[\s-]?\d{4}\b/,
+  /[\w.+-]+@[\w-]+\.[\w.]+/,
+  /whats\s?app|telegram|wa\.me/i,
+];
+
+export function detectContentFlags(text: string): ModerationFlag[] {
+  const flags: ModerationFlag[] = [];
+  if (SCAM_PATTERNS.some((pattern) => pattern.test(text))) flags.push("SCAM_PHRASE");
+  if (CONTACT_PATTERNS.some((pattern) => pattern.test(text))) flags.push("CONTACT_DETAILS");
+  return flags;
+}
+
+export function shouldHoldForReview(flags: readonly string[]): boolean {
+  return flags.some((flag) => (HOLD_FLAGS as readonly string[]).includes(flag));
+}
+
+export const MODERATION_FLAG_LABELS: Record<string, string> = {
+  SCAM_PHRASE: "Wording often used in scams",
+  CONTACT_DETAILS: "Phone number, email or messaging handle in the text",
+  DUPLICATE_OTHER_LISTER: "Same property listed by another account",
+  DUPLICATE_OWN: "Looks like another of this lister's listings",
+};
 
 // ─────────────────────────────────────────────
 // RENTAL JOURNEY — the stepper both apps show
@@ -324,6 +440,7 @@ const PROPERTY_TYPE_LABELS: Record<string, string> = {
   TERRACE: "Terrace",
   SEMI_DETACHED: "Semi-detached house",
   DETACHED: "Detached house",
+  LAND: "Land",
 };
 
 /** "TWO_BEDROOM" → "2-bedroom flat" */

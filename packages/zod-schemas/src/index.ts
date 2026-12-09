@@ -2,7 +2,21 @@
 // Zod 4 validation schemas for every API request.
 // Used by the API (middleware/validate.ts) and by web and mobile forms.
 
-import { AmenityType, NIGERIAN_STATES, PropertyType } from '@lettr/types';
+import {
+  AmenityType,
+  DealType,
+  LandTerrain,
+  LandUse,
+  ListerType,
+  NIGERIAN_STATES,
+  PaymentPurpose,
+  PromotionPlan,
+  PropertyType,
+  ReportReason,
+  TitleType,
+  VerificationKind,
+} from '@lettr/types';
+import { MARKETPLACE_RULES } from '@lettr/utils';
 import { z } from 'zod';
 
 // ─────────────────────────────────────────────
@@ -73,6 +87,9 @@ export const SignupSchema = z.object({
   lastName: z.string().trim().min(2, 'Enter at least 2 characters').max(50),
   role: z.enum(['LANDLORD', 'TENANT'], { message: 'Choose whether you are renting or letting' }),
   phone: NigerianPhone.or(z.literal('').transform(() => undefined)),
+  /** For LANDLORD accounts: an individual owner, an agent or a developer. */
+  listerType: z.enum(ListerType).optional(),
+  businessName: z.string().trim().max(100).optional(),
 });
 export type SignupInput = z.infer<typeof SignupSchema>;
 
@@ -127,9 +144,10 @@ const PropertySchema = z.object({
   state: NigerianStateSchema,
   latitude: z.number().min(-90).max(90).optional(),
   longitude: z.number().min(-180).max(180).optional(),
-  bedrooms: z.number().int().min(0).max(20),
-  bathrooms: z.number().int().min(1).max(20),
-  toilets: z.number().int().min(1).max(20),
+  // Homes need bathrooms and toilets (checked below); land has none.
+  bedrooms: z.number().int().min(0).max(20).default(0),
+  bathrooms: z.number().int().min(0).max(20).default(0),
+  toilets: z.number().int().min(0).max(20).default(0),
   parkingSpaces: z.number().int().min(0).max(20).default(0),
   sizeInSqm: z.number().positive().optional(),
   isFurnished: z.boolean().default(false),
@@ -140,14 +158,32 @@ const PropertySchema = z.object({
     .array(z.object({ type: AmenityTypeSchema, notes: z.string().max(120).optional() }))
     .max(40)
     .optional(),
+  titleType: z.enum(TitleType).optional(),
+  /** Private: the document or survey plan number, seen only by the lister and admins. */
+  titleReference: z.string().trim().max(80).optional(),
+  landDetails: z
+    .object({
+      landUse: z.enum(LandUse, { message: 'Choose what the land can be used for' }),
+      plots: z.number().positive().max(10000).optional(),
+      terrain: z.enum(LandTerrain).optional(),
+      isFenced: z.boolean().default(false),
+      hasRoadAccess: z.boolean().default(false),
+    })
+    .optional(),
 });
 
 const ListingTermsSchema = z.object({
-  annualRent: NairaAmount.min(100000, 'Annual rent must be at least ₦100,000'),
-  cautionFee: z.number().min(0, 'Must be zero or more'),
+  dealType: z.enum(DealType).default(DealType.RENT),
+  /** Asking price for SALE. For RENT the price is the annual rent. */
+  price: NairaAmount.optional(),
+  isPriceNegotiable: z.boolean().default(false),
+  /** The lister confirms they own the property or may market it. Required for SALE. */
+  authorityConfirmed: z.boolean().optional(),
+  annualRent: NairaAmount.min(100000, 'Annual rent must be at least ₦100,000').optional(),
+  cautionFee: z.number().min(0, 'Must be zero or more').optional(),
   serviceCharge: z.number().min(0).default(0),
   legalFee: z.number().min(0).default(0),
-  availableFrom: z.string().datetime({ message: 'Choose the date the home is available' }),
+  availableFrom: z.string().datetime({ message: 'Choose the date the home is available' }).optional(),
   minimumLeaseTerm: z.number().int().min(1).max(36).default(12),
   maximumOccupants: z.number().int().positive().optional(),
   petsAllowed: z.boolean().default(false),
@@ -157,19 +193,70 @@ const ListingTermsSchema = z.object({
   requiresGuarantor: z.boolean().default(false),
 });
 
-export const CreateListingSchema = z.object({
-  property: PropertySchema,
-  listing: ListingTermsSchema,
-});
+type ListingIssue = { path: (string | number)[]; message: string };
+
+/** Rules that depend on the deal and property type. Shared by create and the web form. */
+export function listingIssues(property: Partial<z.infer<typeof PropertySchema>>, listing: Partial<z.infer<typeof ListingTermsSchema>>): ListingIssue[] {
+  const issues: ListingIssue[] = [];
+  const isLand = property.propertyType === PropertyType.LAND;
+  const dealType = listing.dealType ?? DealType.RENT;
+
+  if (dealType === DealType.RENT) {
+    if (isLand) issues.push({ path: ['property', 'propertyType'], message: 'Land can only be listed for sale for now' });
+    if (listing.annualRent === undefined) issues.push({ path: ['listing', 'annualRent'], message: 'Enter the annual rent' });
+    if (listing.cautionFee === undefined) issues.push({ path: ['listing', 'cautionFee'], message: 'Enter the caution fee, or 0' });
+    if (!listing.availableFrom) issues.push({ path: ['listing', 'availableFrom'], message: 'Choose the date the home is available' });
+  } else {
+    if (listing.price === undefined) issues.push({ path: ['listing', 'price'], message: 'Enter the asking price' });
+    else if (listing.price < MARKETPLACE_RULES.minSalePrice) {
+      issues.push({ path: ['listing', 'price'], message: `Asking price must be at least ₦${MARKETPLACE_RULES.minSalePrice.toLocaleString('en-NG')}` });
+    }
+    if (listing.authorityConfirmed !== true) {
+      issues.push({ path: ['listing', 'authorityConfirmed'], message: 'Confirm you own this property or are authorised to sell it' });
+    }
+  }
+
+  if (isLand) {
+    if (!property.landDetails) issues.push({ path: ['property', 'landDetails', 'landUse'], message: 'Choose what the land can be used for' });
+    if (!property.sizeInSqm || property.sizeInSqm < MARKETPLACE_RULES.minLandSizeSqm) {
+      issues.push({ path: ['property', 'sizeInSqm'], message: `Enter the land size, at least ${MARKETPLACE_RULES.minLandSizeSqm} square metres` });
+    }
+  } else if (property.propertyType) {
+    if (!property.bathrooms) issues.push({ path: ['property', 'bathrooms'], message: 'Enter at least 1 bathroom' });
+    if (!property.toilets) issues.push({ path: ['property', 'toilets'], message: 'Enter at least 1 toilet' });
+  }
+  return issues;
+}
+
+export const CreateListingSchema = z
+  .object({
+    property: PropertySchema,
+    listing: ListingTermsSchema,
+  })
+  .superRefine((value, ctx) => {
+    for (const issue of listingIssues(value.property, value.listing)) ctx.addIssue({ code: 'custom', ...issue });
+  });
 export type CreateListingInput = z.infer<typeof CreateListingSchema>;
 
+/** The deal type is fixed once a listing exists; the rest can change. */
 export const UpdateListingSchema = z.object({
   property: PropertySchema.partial().optional(),
-  listing: ListingTermsSchema.partial().optional(),
+  listing: ListingTermsSchema.omit({ dealType: true }).partial().optional(),
 });
 export type UpdateListingInput = z.infer<typeof UpdateListingSchema>;
 
 export const ListingSearchSchema = z.object({
+  /** Defaults to RENT so clients that predate sales only ever see rentals. */
+  dealType: z.enum(DealType).default(DealType.RENT),
+  category: z.enum(['homes', 'land']).optional(),
+  minPrice: queryIntOptional(),
+  maxPrice: queryIntOptional(),
+  minSize: queryIntOptional(),
+  maxSize: queryIntOptional(),
+  titleType: z.enum(TitleType).optional(),
+  landUse: z.enum(LandUse).optional(),
+  listerType: z.enum(ListerType).optional(),
+  verifiedOnly: queryBool,
   q: z.string().trim().max(80).optional(),
   state: z.string().max(40).optional(),
   lga: z.string().max(60).optional(),
@@ -298,6 +385,10 @@ export const UpdateProfileSchema = z.object({
     .object({
       businessName: optionalText(100),
       bio: optionalText(500),
+      listerType: z.enum(ListerType).optional(),
+      cacNumber: optionalText(30),
+      professionalLicence: optionalText(60),
+      officeAddress: optionalText(200),
     })
     .optional(),
 });
@@ -343,4 +434,54 @@ export const ModerateListingSchema = z.object({
 export const ModerateUserSchema = z.object({
   isActive: z.boolean(),
   reason: z.string().trim().min(10).max(500),
+});
+
+// ─────────────────────────────────────────────
+// MARKETPLACE (Stage B)
+// ─────────────────────────────────────────────
+
+export const ReportListingSchema = z.object({
+  reason: z.enum(ReportReason, { message: 'Choose a reason' }),
+  details: z.string().trim().max(1000).optional(),
+});
+export type ReportListingInput = z.infer<typeof ReportListingSchema>;
+
+export const InitiateMarketplacePaymentSchema = z
+  .object({
+    purpose: z.enum(PaymentPurpose),
+    listingId: CuidId,
+    plan: z.enum(PromotionPlan).optional(),
+  })
+  .refine((value) => value.purpose !== PaymentPurpose.PROMOTION || Boolean(value.plan), {
+    message: 'Choose a promotion plan',
+    path: ['plan'],
+  });
+export type InitiateMarketplacePaymentInput = z.infer<typeof InitiateMarketplacePaymentSchema>;
+
+export const ResolveReportSchema = z.object({
+  action: z.enum(['DISMISS', 'SUSPEND_LISTING']),
+  resolution: z.string().trim().min(10).max(500),
+});
+
+export const AdminListingQuerySchema = AdminListQuerySchema.extend({
+  dealType: z.enum(DealType).optional(),
+  flagged: queryBool,
+});
+
+export const VerificationCheckSchema = z
+  .object({
+    propertyId: CuidId.optional(),
+    userId: CuidId.optional(),
+    kind: z.enum(VerificationKind),
+    status: z.enum(['REQUESTED', 'IN_PROGRESS', 'PASSED', 'FAILED']).default('REQUESTED'),
+    summary: z.string().trim().max(300).optional(),
+  })
+  .refine((value) => Boolean(value.propertyId) !== Boolean(value.userId), {
+    message: 'A check is about one property or one user',
+    path: ['propertyId'],
+  });
+
+export const UpdateVerificationCheckSchema = z.object({
+  status: z.enum(['IN_PROGRESS', 'PASSED', 'FAILED', 'CANCELLED']),
+  summary: z.string().trim().max(300).optional(),
 });
