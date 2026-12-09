@@ -281,6 +281,7 @@ export const MODERATION_FLAG_LABELS: Record<string, string> = {
   CONTACT_DETAILS: "Phone number, email or messaging handle in the text",
   DUPLICATE_OTHER_LISTER: "Same property listed by another account",
   DUPLICATE_OWN: "Looks like another of this lister's listings",
+  REPORTED: "Reported by several people",
 };
 
 // ─────────────────────────────────────────────

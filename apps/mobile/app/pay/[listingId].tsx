@@ -80,16 +80,20 @@ export default function PayScreen() {
               <Text className="mb-4 font-sans text-sm text-muted">
                 Landlord {listing.data.landlord.firstName} {listing.data.landlord.lastName}
               </Text>
-              <CostBreakdown cost={listing.data.moveInCost} />
+              {listing.data.moveInCost && <CostBreakdown cost={listing.data.moveInCost} />}
             </Card>
             <Card className="gap-2">
               <Text className="font-sans text-sm text-ink-2">Lettr holds the money. The landlord is paid only after you confirm you have the keys, or 7 days after handover if you raise no problem.</Text>
               <Text className="font-sans text-sm text-ink-2">You&apos;ll pay on Paystack&apos;s secure page by card, transfer or USSD.</Text>
             </Card>
             {initiate.isError && <ErrorBox message={errorMessage(initiate.error)} />}
-            <Button variant="accent" size="lg" loading={initiate.isPending} onPress={pay}>
-              Pay {formatCurrency(listing.data.moveInCost.total)}
-            </Button>
+            {listing.data.moveInCost ? (
+              <Button variant="accent" size="lg" loading={initiate.isPending} onPress={pay}>
+                Pay {formatCurrency(listing.data.moveInCost.total)}
+              </Button>
+            ) : (
+              <ErrorBox message="Only rentals can be paid for on Lettr." />
+            )}
           </>
         )}
       </ScrollView>

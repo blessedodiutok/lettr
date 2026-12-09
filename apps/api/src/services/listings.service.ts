@@ -390,5 +390,6 @@ export async function getMyListings(landlordId: string) {
 
 /** A landlord's own listing in any status, for the editor. */
 export async function getMyListing(id: string, landlordId: string) {
-  return enrich(await ownedListing(id, landlordId));
+  const listing = await ownedListing(id, landlordId);
+  return { ...enrich(listing), listingFeeRequired: listing.status === "ACTIVE" ? false : await saleFeeRequired(listing) };
 }

@@ -1,5 +1,5 @@
 import { Feather } from "@expo/vector-icons";
-import { formatCurrency, formatCurrencyShort, formatPropertyType, getJourneySteps, type JourneyInput, type MoveInCost, optimizeImage } from "@lettr/utils";
+import { formatCurrency, formatCurrencyShort, formatListingPrice, formatPropertyType, getJourneySteps, type JourneyInput, type MoveInCost, optimizeImage } from "@lettr/utils";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { Pressable, Text, View } from "react-native";
@@ -62,11 +62,8 @@ export function ListingCard({ listing }: { listing: Listing }) {
           {[formatPropertyType(property.propertyType), property.bedrooms ? `${property.bedrooms} bed` : null, `${property.bathrooms} bath`].filter(Boolean).join(" · ")}
         </Text>
         <View className="mt-3 flex-row items-baseline justify-between">
-          <Text className="font-sans-bold text-lg text-ink">
-            {formatCurrency(listing.annualRent)}
-            <Text className="font-sans text-[13px] text-muted"> /yr</Text>
-          </Text>
-          <Text className="font-sans text-xs text-muted">Move in {formatCurrencyShort(listing.moveInCost.total)}</Text>
+          <Text className="font-sans-bold text-lg text-ink">{formatListingPrice(listing)}</Text>
+          {listing.moveInCost && <Text className="font-sans text-xs text-muted">Move in {formatCurrencyShort(listing.moveInCost.total)}</Text>}
         </View>
       </View>
     </Pressable>

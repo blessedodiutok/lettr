@@ -39,8 +39,11 @@ export interface Listing {
   id: string;
   landlordId: string;
   status: string;
-  annualRent: number;
-  cautionFee: number;
+  /** The mobile app searches rentals only; sales and land can still reach it through saved listings and a lister's own listings. */
+  dealType?: "RENT" | "SALE";
+  price?: number;
+  annualRent: number | null;
+  cautionFee: number | null;
   availableFrom: string;
   minimumLeaseTerm: number;
   petsAllowed: boolean;
@@ -66,7 +69,8 @@ export interface Listing {
   landlord: Person & {
     landlordProfile: { verificationStatus: string; averageRating: number; totalReviews: number; totalRentalsCompleted: number } | null;
   };
-  moveInCost: MoveInCost;
+  /** Null for sales. */
+  moveInCost: MoveInCost | null;
   isSaved: boolean;
   openInquiries?: number;
 }
