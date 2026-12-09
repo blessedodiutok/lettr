@@ -1,5 +1,5 @@
 import { AMENITY_LABELS } from "@lettr/types";
-import { formatCurrency, formatDate, formatPropertyType, optimizeImage, pluralise } from "@lettr/utils";
+import { formatDate, formatListingPrice, formatPropertyType, optimizeImage, pluralise } from "@lettr/utils";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
@@ -142,10 +142,9 @@ function ActionBar({ listing }: { listing: Listing }) {
     <View style={{ paddingBottom: insets.bottom + 12 }} className="flex-row items-center justify-between gap-3 border-t border-line bg-surface px-4 pt-3">
       <View>
         <Text className="font-sans-bold text-lg text-ink">
-          {formatCurrency(listing.annualRent)}
-          <Text className="font-sans text-xs text-muted"> /yr</Text>
+          {formatListingPrice(listing)}
         </Text>
-        <Text className="font-sans text-xs text-muted">No agent fee</Text>
+        <Text className="font-sans text-xs text-muted">{listing.dealType === "SALE" ? "For sale · see details on the web" : "No agent fee"}</Text>
       </View>
       {action}
       <Composer listing={listing} open={composing} onClose={() => setComposing(false)} />
@@ -194,11 +193,13 @@ export default function ListingScreen() {
               {[p.bedrooms ? pluralise(p.bedrooms, "bedroom", "bedrooms") : null, pluralise(p.bathrooms, "bathroom", "bathrooms"), `Available ${formatDate(l.availableFrom)}`].filter(Boolean).join(" · ")}
             </Text>
           </View>
+          {l.moveInCost && (
           <Card>
             <Text className="mb-3 font-sans-bold text-base text-ink">What you&apos;ll pay</Text>
             <CostBreakdown cost={l.moveInCost} />
             <Text className="mt-3 font-sans text-[13px] text-muted">Payment opens when the landlord offers you the home. Paystack holds your money until you confirm you have the keys.</Text>
           </Card>
+          )}
           <View className="gap-2">
             <Text className="font-sans-bold text-base text-ink">About this home</Text>
             <Text className="font-sans text-[15px] leading-6 text-ink-2">{p.description}</Text>

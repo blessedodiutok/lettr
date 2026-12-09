@@ -1,27 +1,37 @@
 # LETTR
 
-Rent directly from verified landlords in Nigeria — no agent fees. Tenants pay into escrow; the money is released to the landlord only after both parties sign the tenancy agreement and the tenant confirms move-in.
+A Nigerian property marketplace for homes to rent, homes for sale and land for sale.
+
+- **Rentals:** tenants deal directly with verified landlords, with no agent fees. Rent is paid into escrow, and the landlord receives it only after both parties sign the tenancy agreement and the tenant confirms move-in.
+- **Sales and land (Stage B):** owners, agents and developers list homes and land, and buyers contact them directly. Sales are enquiry-only: Lettr never holds purchase money. Listers pay Lettr for listings and promotions. See [docs/MARKETPLACE.md](docs/MARKETPLACE.md).
 
 This monorepo contains the API, the web app, the mobile app and the code they share.
 
-- **Where development stands:** [docs/CHECKPOINT.md](docs/CHECKPOINT.md)
-- **Public portfolio demo on Vercel's free plan:** [docs/VERCEL.md](docs/VERCEL.md)
+| Document | What's in it |
+| --- | --- |
+| [docs/CHECKPOINT.md](docs/CHECKPOINT.md) | Where development stands |
+| [docs/LOCAL_DEVELOPMENT.md](docs/LOCAL_DEVELOPMENT.md) | Clone to running app, sample accounts, tests, every journey step by step |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the pieces fit, and how rentals and sales share them |
+| [docs/DATABASE.md](docs/DATABASE.md) | Tables, migrations, the Stage B changes and constraints |
+| [docs/API.md](docs/API.md) | Endpoints, with what changed in Stage B |
+| [docs/MARKETPLACE.md](docs/MARKETPLACE.md) | Sale and land listings, fees, promotions, moderation |
+| [docs/VERCEL.md](docs/VERCEL.md) | The live demo on Vercel's free plan, and how to deploy it |
 
 ```
 apps/
-  api/      Express 5 + Prisma 7 (PostgreSQL) — auth, listings, offers, escrow, admin
-  web/      Next.js 16 — public site, tenant, landlord and admin dashboards
+  api/      Express 5 + Prisma 7 (PostgreSQL) — auth, listings, offers, escrow, listing fees, admin
+  web/      Next.js 16 — public site, tenant, lister and admin dashboards
   mobile/   Expo SDK 55 (expo-router, NativeWind) — tenant and landlord app
 packages/
   types/        Shared TypeScript types and reference data (states, amenities, labels)
-  utils/        Pricing, rental rules, status labels, formatting — used by all three apps
+  utils/        Pricing, rental and marketplace rules, status labels, moderation, formatting — used by all three apps
   zod-schemas/  Request validation shared by the API and the forms
   config/       ESLint and TypeScript presets
 ```
 
 ## Requirements
 
-- Node.js 22 or newer (`.nvmrc`), pnpm 11 (`corepack enable`)
+- Node.js 24 (`.nvmrc`), pnpm 11 (`corepack enable`)
 - PostgreSQL 15+ — `docker compose up -d` starts PostgreSQL and Redis for you
 - Optional: Redis. Without it the API keeps sessions, codes and rate limits in memory (development only).
 
@@ -52,6 +62,8 @@ Open http://localhost:3000. Every seeded account uses the password `Lettr@2024!`
 | -------- | --------------------------------------------- |
 | Admin    | admin@lettr-test.com                          |
 | Landlord | emeka@lettr-test.com, amaka@lettr-test.com     |
+| Agent    | bisi@lettr-test.com                           |
+| Developer | zuma@lettr-test.com                          |
 | Tenant   | tunde@lettr-test.com, ngozi@lettr-test.com, chidi@lettr-test.com |
 
 **`pnpm db:seed` deletes all data first, including any accounts you created yourself.** Run it only on a database you're happy to empty. To add only an admin to an existing database, run `pnpm db:seed-admin` (set `ADMIN_EMAIL` and `ADMIN_PASSWORD` to choose the credentials).
@@ -85,7 +97,16 @@ Set `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_WEB_URL` in `apps/mobile/.env` to you
 
 The rules live in `RENTAL_RULES` (`packages/utils`) and the state machines in `apps/api/src/domain` and `apps/api/src/services`. A scheduler in the API (`src/jobs/scheduler.ts`, every 5 minutes) lapses expired offers and unpaid acceptances, releases due escrow and sends reminders. Set `SCHEDULER_ENABLED=false` on all but one instance if you run several without Redis; with Redis it uses a lock.
 
-Pricing: a 3% platform fee is shown on every listing. The savings figure compares against a typical 15% agent fee and is always net of the platform fee.
+## How a sale works
+
+1. An owner, agent or developer lists a home or land with an asking price and title document, and confirms they have authority to sell. The first sale listing is free. Later ones cost ₦10,000 for 60 days, paid through Paystack.
+2. Automatic checks hold suspicious listings for an admin. Three reports from different people do the same.
+3. Buyers browse **Buy** or **Land**, message the lister and book inspections. There are no offers or payments for sales on Lettr.
+4. The lister marks the property sold, or the listing expires after 60 days unless renewed. Listers can pay to feature a listing.
+
+The rules are in `MARKETPLACE_RULES` (`packages/utils`). The details are in [docs/MARKETPLACE.md](docs/MARKETPLACE.md).
+
+Pricing: a 3% platform fee is shown on every rental listing. The savings figure compares against a typical 15% agent fee and is always net of the platform fee.
 
 ## Scripts
 
@@ -105,7 +126,9 @@ Pricing: a 3% platform fee is shown on every listing. The savings figure compare
 ## Testing
 
 - **Unit tests** (`pnpm test`): pricing, rental rules, agreement text, session rotation, workflow guards, and the web route guard.
-- **End-to-end** (`pnpm test:e2e`): the full rental journey in a real browser — landlord sign-up, listing, photos, ID upload, admin approval, tenant search, messaging, offer, simulated payment, signing, handover, move-in and payout — plus a 360px-wide layout check in light and dark mode.
+- **End-to-end** (`pnpm test:e2e`): the full rental journey in a real browser — landlord sign-up, listing, photos, ID upload, admin approval, tenant search, messaging, offer, simulated payment, signing, handover, move-in and payout — plus browsing homes and land for sale, an agent's paid sale listing, an enquiry, a report and a promotion, and a 360px-wide layout check in light and dark mode.
+
+Use a throwaway database for browser tests, and blank the service keys, including `SMTP_HOST`, `SMTP_USER` and `SMTP_PASS`. [docs/LOCAL_DEVELOPMENT.md](docs/LOCAL_DEVELOPMENT.md#browser-tests-playwright) has the exact commands.
 
 The end-to-end tests need the API and web running, with simulated Paystack. Sign-up codes are read from the API log, so redirect the API output to a file:
 
@@ -150,3 +173,4 @@ The app currently runs on **placeholder content**: anything marked "Sample" in d
 - [ ] Generate new JWT secrets for production; never reuse development values
 - [ ] Create the production admin with `ADMIN_PASSWORD` set, and remove the seeded test accounts if the seed was ever run against that database
 - [ ] Database backups and error monitoring
+- [ ] Before charging for sale listings: a lawyer's review of sale listings and the seller's authority declaration, CAC registration, and any SCUML certificate Paystack requires (see [docs/MARKETPLACE.md](docs/MARKETPLACE.md#before-taking-real-money-for-sales))

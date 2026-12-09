@@ -1,7 +1,7 @@
 // Landlord listings. Creating and editing listings happens on the web in this
 // phase (photo-heavy forms); here landlords see status, views and inquiries.
 
-import { formatCurrency, optimizeImage } from "@lettr/utils";
+import { formatListingPrice, optimizeImage } from "@lettr/utils";
 import { Image } from "expo-image";
 import * as WebBrowser from "expo-web-browser";
 import { useRouter } from "expo-router";
@@ -51,7 +51,7 @@ export default function LandlordListingsScreen() {
                   {item.property.title}
                 </Text>
                 <Text className="font-sans text-[13px] text-muted">
-                  {formatCurrency(item.annualRent)}/yr · {item.viewCount} views · {item.openInquiries ?? 0} open
+                  {formatListingPrice(item)} · {item.viewCount} views · {item.openInquiries ?? 0} open
                 </Text>
                 <StatusPill kind="listing" status={item.status} />
               </View>

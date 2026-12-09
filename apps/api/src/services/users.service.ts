@@ -106,7 +106,18 @@ export async function getPublicLandlord(landlordId: string) {
       avatarUrl: true,
       createdAt: true,
       landlordProfile: {
-        select: { businessName: true, bio: true, verificationStatus: true, averageRating: true, totalReviews: true, totalRentalsCompleted: true },
+        select: {
+          businessName: true,
+          bio: true,
+          verificationStatus: true,
+          averageRating: true,
+          totalReviews: true,
+          totalRentalsCompleted: true,
+          listerType: true,
+          cacNumber: true,
+          professionalLicence: true,
+          officeAddress: true,
+        },
       },
       reviewsReceived: {
         orderBy: { createdAt: "desc" },
@@ -129,13 +140,16 @@ export async function getPublicLandlord(landlordId: string) {
     ...landlord,
     listings: landlord.listings.map((listing) => ({
       ...listing,
-      property: { ...listing.property, address: "" },
-      moveInCost: calculateMoveInCost({
-        annualRent: listing.annualRent.toNumber(),
-        cautionFee: listing.cautionFee.toNumber(),
-        serviceCharge: listing.serviceCharge.toNumber(),
-        legalFee: listing.legalFee.toNumber(),
-      }),
+      property: { ...listing.property, address: "", titleReference: null },
+      moveInCost:
+        listing.annualRent && listing.cautionFee
+          ? calculateMoveInCost({
+              annualRent: listing.annualRent.toNumber(),
+              cautionFee: listing.cautionFee.toNumber(),
+              serviceCharge: listing.serviceCharge.toNumber(),
+              legalFee: listing.legalFee.toNumber(),
+            })
+          : null,
     })),
   };
 }

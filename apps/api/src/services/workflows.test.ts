@@ -43,7 +43,13 @@ describe("workflow boundaries", () => {
 
   it("does not let a tenant accept an offer the landlord never made", async () => {
     const repo = await import("../repositories/inquiries.repository.js");
-    vi.mocked(repo.findInquiryById).mockResolvedValue({ id: "inq-1", tenantId: "tenant-1", landlordId: "landlord-1", status: "RESPONDED" } as never);
+    vi.mocked(repo.findInquiryById).mockResolvedValue({
+      id: "inq-1",
+      tenantId: "tenant-1",
+      landlordId: "landlord-1",
+      status: "RESPONDED",
+      listing: { status: "ACTIVE", dealType: "RENT" },
+    } as never);
     const { acceptOffer } = await import("./inquiries.service.js");
     await expect(acceptOffer("inq-1", "tenant-1")).rejects.toMatchObject({ statusCode: 409, code: "ACTION_NOT_ALLOWED" });
   });

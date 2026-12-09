@@ -28,6 +28,16 @@ export default function HomePage() {
           <div className="mt-8 max-w-3xl">
             <HeroSearch />
           </div>
+          <p className="mt-4 text-sm text-hero-muted">
+            Buying instead?{" "}
+            <Link href="/listings?dealType=SALE&category=homes" className="font-semibold text-hero-ink underline-offset-4 hover:underline">
+              Homes for sale
+            </Link>{" "}
+            ·{" "}
+            <Link href="/listings?dealType=SALE&category=land" className="font-semibold text-hero-ink underline-offset-4 hover:underline">
+              Land
+            </Link>
+          </p>
           <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm text-hero-muted">
             <li className="flex items-center gap-2">
               <Lock className="size-4 text-hero-accent" aria-hidden /> <b className="font-semibold text-hero-ink">Paystack escrow</b> on every payment

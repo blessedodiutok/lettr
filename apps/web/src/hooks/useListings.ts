@@ -1,13 +1,25 @@
 "use client";
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, errorMessage } from "../lib/api";
+import { api, errorCode, errorMessage } from "../lib/api";
 import { demoPlaceholderFile, IS_DEMO } from "../lib/demo";
-import type { Listing, Paginated, Photo } from "../lib/types";
+import type { Listing, MarketplaceCheckout, MarketplacePayment, MarketplacePricing, Paginated, Photo } from "../lib/types";
 import { useAuthStore } from "../stores/authStore";
 import { toast } from "../stores/toastStore";
 
 export interface ListingFilters {
+  /** RENT (default) or SALE. */
+  dealType?: string;
+  /** homes or land. */
+  category?: string;
+  minPrice?: string;
+  maxPrice?: string;
+  minSize?: string;
+  maxSize?: string;
+  titleType?: string;
+  landUse?: string;
+  listerType?: string;
+  verifiedOnly?: string;
   q?: string;
   state?: string;
   propertyType?: string;
@@ -20,7 +32,28 @@ export interface ListingFilters {
   page?: string;
 }
 
-export const FILTER_KEYS: Array<keyof ListingFilters> = ["q", "state", "propertyType", "minRent", "maxRent", "bedrooms", "isFurnished", "isServiced", "sortBy", "page"];
+export const FILTER_KEYS: Array<keyof ListingFilters> = [
+  "dealType",
+  "category",
+  "q",
+  "state",
+  "propertyType",
+  "minRent",
+  "maxRent",
+  "minPrice",
+  "maxPrice",
+  "minSize",
+  "maxSize",
+  "bedrooms",
+  "isFurnished",
+  "isServiced",
+  "titleType",
+  "landUse",
+  "listerType",
+  "verifiedOnly",
+  "sortBy",
+  "page",
+];
 
 export function toQueryString(filters: ListingFilters, extra: Record<string, string> = {}) {
   const params = new URLSearchParams();
@@ -115,13 +148,21 @@ export function useUpdateListing(id: string) {
 export function useListingStatusAction() {
   const invalidate = useInvalidateMine();
   return useMutation({
-    mutationFn: ({ id, action }: { id: string; action: "publish" | "archive" | "delete" }) =>
+    mutationFn: ({ id, action }: { id: string; action: "publish" | "archive" | "delete" | "sold" }) =>
       action === "delete" ? api("delete", `/api/listings/${id}`) : api<Listing>("patch", `/api/listings/${id}/${action}`),
-    onSuccess: (_data, { action }) => {
-      toast.success({ publish: "Your listing is live", archive: "Listing taken off the market", delete: "Draft deleted" }[action]);
+    onSuccess: (data, { action }) => {
+      const held = action === "publish" && (data as Listing | undefined)?.status === "PENDING_REVIEW";
+      toast.success(
+        held
+          ? "Sent for a quick review. We'll let you know when it's live."
+          : { publish: "Your listing is live", archive: "Listing taken off the market", delete: "Draft deleted", sold: "Marked as sold" }[action],
+      );
       invalidate();
     },
-    onError: (error) => toast.error(errorMessage(error)),
+    // A sale that needs the listing fee is handled by the caller, which offers checkout.
+    onError: (error) => {
+      if (errorCode(error) !== "LISTING_FEE_REQUIRED") toast.error(errorMessage(error));
+    },
   });
 }
 
@@ -156,4 +197,54 @@ export function useDeletePhoto() {
     onSuccess: invalidate,
     onError: (error) => toast.error(errorMessage(error)),
   });
+}
+
+// ── Reports ────────────────────────────────────────────────────────────────
+
+export function useReportListing(listingId: string) {
+  return useMutation({
+    mutationFn: (body: { reason: string; details?: string }) => api("post", `/api/listings/${listingId}/report`, body),
+    onSuccess: () => toast.success("Thanks. Lettr will look into it."),
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+}
+
+// ── Marketplace payments: listing fees and promotions ──────────────────────
+
+export function useMarketplacePricing() {
+  return useQuery({ queryKey: ["marketplace-pricing"], queryFn: () => api<MarketplacePricing>("get", "/api/marketplace/pricing"), staleTime: 60 * 60 * 1000 });
+}
+
+/** Starts a Paystack checkout (or the local simulation) and sends the browser there. */
+export function useStartMarketplaceCheckout() {
+  return useMutation({
+    mutationFn: (body: { purpose: "LISTING_FEE" | "PROMOTION"; listingId: string; plan?: string }) =>
+      api<MarketplaceCheckout>("post", "/api/marketplace/payments", body),
+    onSuccess: (checkout) => window.location.assign(checkout.authorizationUrl),
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+}
+
+export function useMarketplacePayment(reference: string, options: { verify?: boolean } = {}) {
+  return useQuery({
+    queryKey: ["marketplace-payment", reference, options.verify],
+    queryFn: () =>
+      api<MarketplacePayment>(options.verify ? "post" : "get", `/api/marketplace/payments/${encodeURIComponent(reference)}${options.verify ? "/verify" : ""}`),
+    enabled: Boolean(reference),
+    // Paystack's webhook can land a moment after the redirect; check again briefly.
+    refetchInterval: (query) => (query.state.data?.status === "PENDING" ? 3000 : false),
+  });
+}
+
+export function useSimulateMarketplacePayment(reference: string) {
+  const invalidate = useInvalidateMine();
+  return useMutation({
+    mutationFn: () => api<MarketplacePayment>("post", `/api/marketplace/payments/${encodeURIComponent(reference)}/simulate-success`),
+    onSuccess: invalidate,
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+}
+
+export function useMyMarketplacePayments() {
+  return useQuery({ queryKey: ["my-marketplace-payments"], queryFn: () => api<MarketplacePayment[]>("get", "/api/marketplace/payments") });
 }

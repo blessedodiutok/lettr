@@ -79,7 +79,7 @@ function OfferDialog({ thread, open, onOpenChange }: { thread: InquiryThread; op
       }
     >
       <p className="mb-4 rounded-control bg-surface-2 px-3 py-2.5 text-sm text-ink-2">
-        Offer at the listed terms: <b className="tnum text-ink">{formatCurrency(thread.listing.annualRent)}</b> a year.
+        Offer at the listed terms: <b className="tnum text-ink">{formatCurrency(thread.listing.annualRent ?? thread.listing.price)}</b> a year.
       </p>
       <Field label="Message with the offer" optional>
         <Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Happy to offer you the flat. Keys available from 1 November." maxLength={500} />
@@ -221,7 +221,7 @@ export function ThreadActions({ thread }: { thread: InquiryThread }) {
   const confirmCopy = {
     acceptOffer: {
       title: "Accept this offer?",
-      body: `The home will be held for you for ${RENTAL_RULES.paymentWindowHours} hours while you pay ${formatCurrency(thread.listing.annualRent)} rent plus fees into escrow. The landlord isn't paid until you have the keys.`,
+      body: `The home will be held for you for ${RENTAL_RULES.paymentWindowHours} hours while you pay ${formatCurrency(thread.listing.annualRent ?? thread.listing.price)} rent plus fees into escrow. The landlord isn't paid until you have the keys.`,
       label: "Accept offer",
     },
     declineOffer: { title: "Decline this offer?", body: "The conversation will close and the landlord can offer the home to someone else.", label: "Decline offer" },

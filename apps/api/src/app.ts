@@ -21,6 +21,7 @@ import adminRouter from "./routes/admin.js";
 import authRouter from "./routes/auth.js";
 import inquiriesRouter from "./routes/inquiries.js";
 import listingsRouter from "./routes/listings.js";
+import marketplaceRouter from "./routes/marketplace.js";
 import notificationsRouter from "./routes/notifications.js";
 import paymentsRouter from "./routes/payments.js";
 import reviewsRouter from "./routes/reviews.js";
@@ -93,6 +94,7 @@ export function createApp(): express.Application {
   app.use("/api/inquiries", inquiriesRouter);
   app.use("/api/tenancy", tenancyRouter);
   app.use("/api/payments", paymentsRouter);
+  app.use("/api/marketplace", marketplaceRouter);
   app.use("/api/uploads", uploadsRouter);
   app.use("/api/reviews", reviewsRouter);
   app.use("/api/notifications", notificationsRouter);

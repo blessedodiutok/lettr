@@ -4,11 +4,13 @@ import { PageHeader } from "../../../../../components/ui/display";
 
 export const metadata: Metadata = { title: "New listing" };
 
-export default function NewListingPage() {
+export default async function NewListingPage({ searchParams }: { searchParams: Promise<{ type?: string }> }) {
+  const { type } = await searchParams;
+  const initialKind = type === "sale" || type === "land" ? type : "rent";
   return (
     <>
-      <PageHeader title="List a home" description="Save the details as a draft, add photos, then publish. It takes about ten minutes." />
-      <ListingEditor />
+      <PageHeader title="New listing" description="Save the details as a draft, add photos, then publish. It takes about ten minutes." />
+      <ListingEditor initialKind={initialKind} />
     </>
   );
 }

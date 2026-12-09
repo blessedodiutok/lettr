@@ -152,11 +152,11 @@ export default function LandlordOverviewPage() {
                       <p className="text-xs text-muted">{l.property.neighbourhood}</p>
                     </td>
                     <td className="px-5 py-3">
-                      <StatusPill kind="listing" status={l.status} />
+                      <StatusPill kind="listing" status={l.status} dealType={l.dealType} />
                     </td>
                     <td className="tnum px-5 py-3 text-right text-ink-2">{l.viewCount}</td>
                     <td className="tnum px-5 py-3 text-right text-ink-2">{l.openInquiries ?? 0}</td>
-                    <td className="tnum px-5 py-3 text-right font-semibold text-ink">{formatCurrency(l.annualRent)}</td>
+                    <td className="tnum px-5 py-3 text-right font-semibold text-ink">{formatCurrency(l.price ?? l.annualRent ?? 0)}</td>
                   </tr>
                 ))}
               </tbody>

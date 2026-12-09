@@ -35,7 +35,7 @@ async function loadForAction(id: string, userId: string, action: InquiryAction) 
   const inquiry = await inquiriesRepo.findInquiryById(id);
   if (!inquiry) throw createError("Conversation not found.", 404);
   const party = partyOf(inquiry, userId);
-  const check = canPerform(action, party, inquiry.status);
+  const check = canPerform(action, party, inquiry.status, inquiry.listing.dealType);
   if (!check.allowed) throw createError(check.reason, 409, { code: "ACTION_NOT_ALLOWED" });
   return { inquiry, party };
 }
@@ -44,7 +44,7 @@ async function loadForAction(id: string, userId: string, action: InquiryAction) 
 function availableActions(inquiry: InquiryDetail, party: Party, userId: string): InquiryAction[] {
   const paid = inquiry.payments[0] && ["PROCESSING", "IN_ESCROW", "RELEASED"].includes(inquiry.payments[0].status);
   return ALL_ACTIONS.filter((action) => {
-    if (!canPerform(action, party, inquiry.status).allowed) return false;
+    if (!canPerform(action, party, inquiry.status, inquiry.listing.dealType).allowed) return false;
     if (action === "confirmInspection") {
       const booking = inquiry.inspectionBooking;
       return Boolean(booking && !booking.isConfirmed && booking.proposedById !== userId);

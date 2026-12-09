@@ -8,6 +8,7 @@ export const LISTING_INCLUDE = {
     include: {
       photos: { orderBy: { displayOrder: "asc" as const } },
       amenities: true,
+      landDetails: true,
     },
   },
   landlord: {
@@ -24,6 +25,7 @@ export const LISTING_INCLUDE = {
           totalReviews: true,
           totalRentalsCompleted: true,
           businessName: true,
+          listerType: true,
         },
       },
     },
@@ -31,6 +33,18 @@ export const LISTING_INCLUDE = {
 } satisfies Prisma.ListingInclude;
 
 export interface SearchFilters {
+  /** Missing means RENT, so older clients keep seeing only rentals. */
+  dealType?: "RENT" | "SALE";
+  category?: "homes" | "land";
+  minPrice?: number;
+  maxPrice?: number;
+  minSize?: number;
+  maxSize?: number;
+  titleType?: string;
+  landUse?: string;
+  listerType?: string;
+  /** Only listers whose identity Lettr has verified. */
+  verifiedOnly?: boolean;
   q?: string;
   state?: string;
   lga?: string;
@@ -43,21 +57,46 @@ export interface SearchFilters {
   isServiced?: boolean;
 }
 
-export function buildSearchWhere(filters: SearchFilters): Prisma.ListingWhereInput {
+export function buildSearchWhere(filters: SearchFilters, now = new Date()): Prisma.ListingWhereInput {
   const insensitive = (value: string) => ({ equals: value, mode: "insensitive" as const });
   const contains = (value: string) => ({ contains: value, mode: "insensitive" as const });
   const terms = filters.q?.split(/[\s,]+/).filter((term) => term.length > 1).slice(0, 5) ?? [];
+  const range = (min?: number, max?: number) =>
+    min !== undefined || max !== undefined ? { ...(min !== undefined && { gte: min }), ...(max !== undefined && { lte: max }) } : undefined;
+
+  // minRent/maxRent are the older names for the price range; for rentals price equals the annual rent.
+  const price = range(filters.minPrice ?? filters.minRent, filters.maxPrice ?? filters.maxRent);
+  const size = range(filters.minSize, filters.maxSize);
+  const propertyType: Prisma.EnumPropertyTypeFilter | undefined = filters.propertyType
+    ? { equals: filters.propertyType as Prisma.EnumPropertyTypeFilter["equals"] }
+    : filters.category === "land"
+      ? { equals: "LAND" }
+      : filters.category === "homes"
+        ? { not: "LAND" }
+        : undefined;
+  const profile: Prisma.LandlordProfileWhereInput = {
+    ...(filters.listerType && { listerType: filters.listerType as Prisma.EnumListerTypeFilter["equals"] }),
+    ...(filters.verifiedOnly && { verificationStatus: "VERIFIED" }),
+  };
 
   return {
     status: "ACTIVE",
+    dealType: filters.dealType ?? "RENT",
+    // A sale listing past its paid period is hidden even before the nightly job marks it expired.
+    OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+    ...(price && { price }),
+    ...(Object.keys(profile).length && { landlord: { landlordProfile: profile } }),
     property: {
       ...(filters.state && { state: insensitive(filters.state) }),
       ...(filters.lga && { lga: insensitive(filters.lga) }),
       ...(filters.neighbourhood && { neighbourhood: contains(filters.neighbourhood) }),
-      ...(filters.propertyType && { propertyType: filters.propertyType as Prisma.EnumPropertyTypeFilter["equals"] }),
+      ...(propertyType && { propertyType }),
       ...(filters.bedrooms !== undefined && { bedrooms: { gte: filters.bedrooms } }),
       ...(filters.isFurnished && { isFurnished: true }),
       ...(filters.isServiced && { isServiced: true }),
+      ...(size && { sizeInSqm: size }),
+      ...(filters.titleType && { titleType: filters.titleType as Prisma.EnumTitleTypeNullableFilter["equals"] }),
+      ...(filters.landUse && { landDetails: { landUse: filters.landUse as Prisma.EnumLandUseFilter["equals"] } }),
       // Every search word must match somewhere: "lekki 3 bedroom" narrows rather than widens.
       ...(terms.length && {
         AND: terms.map((term) => ({
@@ -65,18 +104,12 @@ export function buildSearchWhere(filters: SearchFilters): Prisma.ListingWhereInp
         })),
       }),
     },
-    ...((filters.minRent !== undefined || filters.maxRent !== undefined) && {
-      annualRent: {
-        ...(filters.minRent !== undefined && { gte: filters.minRent }),
-        ...(filters.maxRent !== undefined && { lte: filters.maxRent }),
-      },
-    }),
   };
 }
 
 const ORDER: Record<string, Prisma.ListingOrderByWithRelationInput[]> = {
-  price_asc: [{ annualRent: "asc" }],
-  price_desc: [{ annualRent: "desc" }],
+  price_asc: [{ price: "asc" }],
+  price_desc: [{ price: "desc" }],
   newest: [{ publishedAt: "desc" }],
   popular: [{ viewCount: "desc" }, { publishedAt: "desc" }],
 };
@@ -90,6 +123,23 @@ export async function searchListings(filters: SearchFilters, skip: number, take:
   return { listings, total };
 }
 
+/** Promoted listings that match the search, for the featured strip above the results. */
+export async function findFeatured(filters: SearchFilters, take: number, now = new Date()) {
+  const where = buildSearchWhere(filters, now);
+  const candidates = await prisma.listing.findMany({
+    where: { ...where, promotedUntil: { gt: now } },
+    include: LISTING_INCLUDE,
+    orderBy: { promotedUntil: "desc" },
+    take: 20,
+  });
+  // Rotate so every paying lister gets seen, not only the one whose promotion ends last.
+  for (let i = candidates.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [candidates[i], candidates[j]] = [candidates[j]!, candidates[i]!];
+  }
+  return candidates.slice(0, take);
+}
+
 export function getMapListings(filters: SearchFilters) {
   const where = buildSearchWhere(filters);
   return prisma.listing.findMany({
@@ -97,6 +147,8 @@ export function getMapListings(filters: SearchFilters) {
     select: {
       id: true,
       annualRent: true,
+      price: true,
+      dealType: true,
       property: {
         select: {
           title: true,
@@ -123,12 +175,16 @@ export function createPropertyWithListing(input: {
   listing: Record<string, unknown>;
 }) {
   return prisma.$transaction(async (tx) => {
-    const { amenities, ...propertyData } = input.property as { amenities?: Array<{ type: string; notes?: string }> };
+    const { amenities, landDetails, ...propertyData } = input.property as {
+      amenities?: Array<{ type: string; notes?: string }>;
+      landDetails?: Prisma.LandDetailsCreateWithoutPropertyInput;
+    };
     const property = await tx.property.create({
       data: {
         ...(propertyData as Omit<Prisma.PropertyUncheckedCreateInput, "landlordId">),
         landlordId: input.landlordId,
         ...(amenities?.length && { amenities: { create: amenities as Prisma.AmenityCreateWithoutPropertyInput[] } }),
+        ...(landDetails && { landDetails: { create: landDetails } }),
       },
     });
     return tx.listing.create({
@@ -152,8 +208,14 @@ export function updatePropertyAndListing(
 ) {
   return prisma.$transaction(async (tx) => {
     if (propertyData) {
-      const { amenities, ...fields } = propertyData as { amenities?: Array<{ type: string; notes?: string }> };
+      const { amenities, landDetails, ...fields } = propertyData as {
+        amenities?: Array<{ type: string; notes?: string }>;
+        landDetails?: Prisma.LandDetailsCreateWithoutPropertyInput;
+      };
       await tx.property.update({ where: { id: propertyId }, data: fields as Prisma.PropertyUpdateInput });
+      if (landDetails) {
+        await tx.landDetails.upsert({ where: { propertyId }, create: { ...landDetails, propertyId }, update: landDetails });
+      }
       if (Array.isArray(amenities)) {
         await tx.amenity.deleteMany({ where: { propertyId } });
         if (amenities.length) {

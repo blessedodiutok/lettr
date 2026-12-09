@@ -1,6 +1,6 @@
 # Deploying the portfolio demo to Vercel
 
-The `vercel-portfolio` branch runs Lettr as a public demo on Vercel's free Hobby plan: one project, one URL and one free database. Visitors can walk through a complete rental as a tenant, a landlord and an admin.
+The `main` branch runs Lettr as a public demo on Vercel's free Hobby plan: one project, one URL and one free database. Visitors can walk through a complete rental as a tenant, a landlord and an admin, and browse homes and land for sale.
 
 To see where the main product stands, read [CHECKPOINT.md](CHECKPOINT.md). This demo is not the launch version.
 
@@ -9,9 +9,10 @@ To see where the main product stands, read [CHECKPOINT.md](CHECKPOINT.md). This 
 | | |
 | --- | --- |
 | Live at | <https://lettr-ashy.vercel.app> |
-| Vercel project | `hobbitses/lettr`: production branch `vercel-portfolio`, Root Directory `apps/web` |
+| Vercel project | `hobbitses/lettr`: production branch `main`, Root Directory `apps/web` |
 | Database | Neon `neon-crimson-castle` (free plan), connected for Production and Preview with no prefix |
 | First working build | 6 November 2026, commit `256f273` |
+| Branches | Every push to `main` deploys to production. Other branches, such as `stage-b-marketplace`, get Preview deployments. `vercel-portfolio` was merged into `main` and is kept as the tag `archive/vercel-portfolio` |
 
 A re-imported project starts with no variables and no database, and its builds stop at the settings check. To set it up again from the CLI, sign in with `vercel login`. Then run these in Git Bash, in the LETTR folder:
 
@@ -28,9 +29,7 @@ The secrets go straight from `node` to Vercel and are never printed. `vercel lin
 
 ## Deploy it
 
-These steps assume you've already imported the repository into Vercel. If you see the old Phase 1 design, this is the fix.
-
-**Why it happens:** the current app is on the `vercel-portfolio` branch, while `main` still holds the Phase 1 baseline. Vercel [picks `main` as a new project's Production Branch](https://vercel.com/docs/git#default-configuration) whenever one exists, so you have to tell it which branch to use. Changing GitHub's default branch doesn't affect this, so you don't need `gh repo edit`.
+These steps assume you've already imported the repository into Vercel. `main` now holds the current app, and Vercel [picks `main` as a new project's Production Branch](https://vercel.com/docs/git#default-configuration), so a fresh import builds the right code. The steps check each setting in turn.
 
 You'll work in two places:
 
@@ -41,13 +40,13 @@ You'll work in two places:
 
 **Where:** Vercel website, `lettr` project → **Settings** → **Environments** → **Production** → **Branch Tracking**.
 
-**Do:** change the branch name from `main` to `vercel-portfolio`, then click **Save**.
+**Do:** make sure the branch is `main`. If it isn't, change it and click **Save**.
 
-If Vercel answers **No deployments found for 'vercel-portfolio'. Deploy the branch, then retry**, it has never built that branch. Do steps 2 to 4, then get a first build of the branch: push a commit to it, or use a Deploy Hook (**Settings → Git → Deploy Hooks**, with the branch `vercel-portfolio`). Once the branch appears under **Deployments**, save this setting again. A branch's first build is a Preview, and a Preview builds without a database. A production build won't: it stops and names what's missing.
+A Preview builds without a database. A production build won't: it stops and names what's missing.
 
-**What it does:** new production deployments are built from `vercel-portfolio`. The live site doesn't change yet.
+**What it does:** new production deployments are built from `main`. The live site doesn't change until the next deployment.
 
-**Check:** reload the page. Branch Tracking still shows `vercel-portfolio`.
+**Check:** reload the page. Branch Tracking shows `main`.
 
 ### Step 2: Check the Root Directory
 
@@ -87,7 +86,7 @@ node scripts/vercel-env.mjs
 
 **What it does:** prints four lines, three of them with newly generated secrets. It changes nothing and saves nothing.
 
-**Check:** you see four lines starting `DEMO_MODE=true`, `JWT_ACCESS_SECRET=`, `JWT_REFRESH_SECRET=` and `CRON_SECRET=`. If you get `Cannot find module`, the terminal is in the wrong folder or on the wrong branch. Run `git switch vercel-portfolio` in the LETTR folder and try again.
+**Check:** you see four lines starting `DEMO_MODE=true`, `JWT_ACCESS_SECRET=`, `JWT_REFRESH_SECRET=` and `CRON_SECRET=`. If you get `Cannot find module`, the terminal is in the wrong folder or on the wrong branch. Run `git switch main` in the LETTR folder and try again.
 
 **Then, on the Vercel website:**
 
@@ -102,13 +101,13 @@ node scripts/vercel-env.mjs
 
 **Where:** Vercel website, `lettr` project → **Deployments** → **Create Deployment**.
 
-**Do:** enter `vercel-portfolio` as the branch, then click **Create Deployment**.
+**Do:** enter `main` as the branch, then click **Create Deployment**.
 
-Don't use **Redeploy** on an existing row. That rebuilds the same old Phase 1 commit.
+Don't use **Redeploy** on an existing row. That rebuilds that row's old commit.
 
 **What it does:** builds the latest code on that branch, creates the database tables and loads the sample data.
 
-**Check:** a new row appears showing the branch `vercel-portfolio` and the label **Production**, and reaches **Ready** after a few minutes. If it says **Error**, click the row and read the build log. The first lines say exactly which setting is missing. Fix it, then repeat this step.
+**Check:** a new row appears showing the branch `main` and the label **Production**, and reaches **Ready** after a few minutes. If it says **Error**, click the row and read the build log. The first lines say exactly which setting is missing. Fix it, then repeat this step.
 
 ### Step 6: Confirm the site is the current version
 
@@ -125,8 +124,8 @@ Finally, on the Vercel website, **Settings → Cron Jobs** should list `/api/dem
 
 ### Good to know
 
-- **Future updates:** anything pushed to `vercel-portfolio` now deploys to production automatically.
-- **Other branches:** pushes to `main` or `phase-2` create Preview deployments, which don't touch the live site. They may fail, because those branches can't build the demo. That's harmless.
+- **Future updates:** anything pushed or merged to `main` deploys to production automatically. The build applies any new migrations to the demo database first.
+- **Other branches:** pushes to other branches create Preview deployments, which don't touch the live site.
 - **Your credit (optional):** add these under **Settings → Environment Variables**, then repeat step 5.
 
 | Variable | Shows on the tour page |
@@ -136,6 +135,17 @@ Finally, on the Vercel website, **Settings → Cron Jobs** should list `/api/dem
 | `NEXT_PUBLIC_PORTFOLIO_REPO` | A "Read the source code" link. Only useful if the repository is public |
 
 Send clients to `/demo`, which has the one-click accounts and a suggested route.
+
+### Upgrading a live demo to a new version
+
+Database changes ship as Prisma migrations. The build runs `prisma migrate deploy` before `next build`, so a merge to `main` updates the demo database's tables automatically.
+
+New sample data does not arrive the same way. `seed-if-empty` skips a database that already has users. After the Stage B merge, for example, the live demo kept its existing rentals, and the sample homes and land for sale appeared only at the next nightly reset. To load them straight away:
+
+1. Open `/demo` on the live site.
+2. Click **Reset the demo**.
+
+**Check:** `/listings?dealType=SALE&category=homes` shows the featured Ajah duplex.
 
 ## Staying within the free plan
 

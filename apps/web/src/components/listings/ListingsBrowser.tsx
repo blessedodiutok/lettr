@@ -1,8 +1,8 @@
 "use client";
 
-import { LAUNCH_STATES, NIGERIAN_STATES, PROPERTY_TYPE_LABELS } from "@lettr/types";
+import { LAND_USE_LABELS, LAUNCH_STATES, LISTER_TYPE_LABELS, NIGERIAN_STATES, PROPERTY_TYPE_LABELS, TITLE_TYPE_LABELS } from "@lettr/types";
 import { formatCurrencyShort } from "@lettr/utils";
-import { Search, SlidersHorizontal, X } from "lucide-react";
+import { Search, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { FILTER_KEYS, type ListingFilters, useListingSearch } from "../../hooks/useListings";
@@ -21,6 +21,42 @@ const SORTS = [
 ];
 
 const OTHER_STATES = NIGERIAN_STATES.filter((s) => !LAUNCH_STATES.includes(s));
+const HOME_TYPES = Object.entries(PROPERTY_TYPE_LABELS).filter(([value]) => value !== "LAND");
+
+/** The three ways to browse. Rentals are the default so older links keep working. */
+export type BrowseMode = "rent" | "buy" | "land";
+export const MODES: Array<{ mode: BrowseMode; label: string; filters: Partial<ListingFilters> }> = [
+  { mode: "rent", label: "Rent", filters: { dealType: undefined, category: undefined } },
+  { mode: "buy", label: "Buy", filters: { dealType: "SALE", category: "homes" } },
+  { mode: "land", label: "Land", filters: { dealType: "SALE", category: "land" } },
+];
+
+export function modeOf(filters: ListingFilters): BrowseMode {
+  if (filters.dealType !== "SALE") return "rent";
+  return filters.category === "land" ? "land" : "buy";
+}
+
+const NOUNS: Record<BrowseMode, [string, string]> = { rent: ["home", "homes"], buy: ["property", "properties"], land: ["plot", "plots"] };
+
+/** Filters that belong to one mode only; switching mode clears them. */
+const MODE_FILTERS: Array<keyof ListingFilters> = [
+  "propertyType",
+  "bedrooms",
+  "minRent",
+  "maxRent",
+  "minPrice",
+  "maxPrice",
+  "minSize",
+  "maxSize",
+  "isFurnished",
+  "isServiced",
+  "titleType",
+  "landUse",
+  "listerType",
+  "verifiedOnly",
+  "sortBy",
+  "page",
+];
 
 function useFilters(): [ListingFilters, (patch: Partial<ListingFilters>) => void] {
   const params = useSearchParams();
@@ -40,6 +76,8 @@ function useFilters(): [ListingFilters, (patch: Partial<ListingFilters>) => void
   return [filters, update];
 }
 
+const sqm = (value: string) => `${Number(value).toLocaleString("en-NG")} sqm`;
+
 function chipsFor(filters: ListingFilters): Array<{ key: keyof ListingFilters; label: string }> {
   const chips: Array<{ key: keyof ListingFilters; label: string }> = [];
   if (filters.q) chips.push({ key: "q", label: `“${filters.q}”` });
@@ -50,6 +88,14 @@ function chipsFor(filters: ListingFilters): Array<{ key: keyof ListingFilters; l
   if (filters.maxRent) chips.push({ key: "maxRent", label: `Up to ${formatCurrencyShort(Number(filters.maxRent))}` });
   if (filters.isFurnished) chips.push({ key: "isFurnished", label: "Furnished" });
   if (filters.isServiced) chips.push({ key: "isServiced", label: "Serviced" });
+  if (filters.minPrice) chips.push({ key: "minPrice", label: `From ${formatCurrencyShort(Number(filters.minPrice))}` });
+  if (filters.maxPrice) chips.push({ key: "maxPrice", label: `Up to ${formatCurrencyShort(Number(filters.maxPrice))}` });
+  if (filters.minSize) chips.push({ key: "minSize", label: `At least ${sqm(filters.minSize)}` });
+  if (filters.maxSize) chips.push({ key: "maxSize", label: `Up to ${sqm(filters.maxSize)}` });
+  if (filters.titleType) chips.push({ key: "titleType", label: TITLE_TYPE_LABELS[filters.titleType as keyof typeof TITLE_TYPE_LABELS] ?? filters.titleType });
+  if (filters.landUse) chips.push({ key: "landUse", label: LAND_USE_LABELS[filters.landUse as keyof typeof LAND_USE_LABELS] ?? filters.landUse });
+  if (filters.listerType) chips.push({ key: "listerType", label: `${LISTER_TYPE_LABELS[filters.listerType as keyof typeof LISTER_TYPE_LABELS] ?? filters.listerType}s only` });
+  if (filters.verifiedOnly) chips.push({ key: "verifiedOnly", label: "Verified listers" });
   return chips;
 }
 
@@ -61,7 +107,11 @@ function FiltersDialog({ open, onOpenChange, filters, apply }: { open: boolean; 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
   const set = (patch: Partial<ListingFilters>) => setDraft((d) => ({ ...d, ...patch }));
-  const cleared: Partial<ListingFilters> = { state: undefined, propertyType: undefined, bedrooms: undefined, minRent: undefined, maxRent: undefined, isFurnished: undefined, isServiced: undefined };
+  const mode = modeOf(filters);
+  const editable: Array<keyof ListingFilters> = ["state", ...MODE_FILTERS.filter((k) => k !== "sortBy" && k !== "page")];
+  const cleared = Object.fromEntries(editable.map((k) => [k, undefined])) as Partial<ListingFilters>;
+  const digits = (value: string) => value.replace(/\D/g, "") || undefined;
+  const priceKeys = mode === "rent" ? (["minRent", "maxRent"] as const) : (["minPrice", "maxPrice"] as const);
 
   return (
     <Dialog
@@ -75,11 +125,11 @@ function FiltersDialog({ open, onOpenChange, filters, apply }: { open: boolean; 
           </Button>
           <Button
             onClick={() => {
-              apply({ state: draft.state, propertyType: draft.propertyType, bedrooms: draft.bedrooms, minRent: draft.minRent, maxRent: draft.maxRent, isFurnished: draft.isFurnished, isServiced: draft.isServiced });
+              apply(Object.fromEntries(editable.map((k) => [k, draft[k]])) as Partial<ListingFilters>);
               onOpenChange(false);
             }}
           >
-            Show homes
+            Show {NOUNS[mode][1]}
           </Button>
         </>
       }
@@ -100,46 +150,111 @@ function FiltersDialog({ open, onOpenChange, filters, apply }: { open: boolean; 
             </optgroup>
           </Select>
         </Field>
-        <Field label="Home type">
-          <Select value={draft.propertyType ?? ""} onChange={(e) => set({ propertyType: e.target.value || undefined })}>
-            <option value="">Any</option>
-            {Object.entries(PROPERTY_TYPE_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <fieldset>
-          <legend className="mb-2 text-sm font-semibold text-ink">Bedrooms</legend>
-          <div className="flex flex-wrap gap-2">
-            {["", "1", "2", "3", "4"].map((value) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={(draft.bedrooms ?? "") === value}
-                onClick={() => set({ bedrooms: value || undefined })}
-                className={cn(
-                  "h-9 min-w-14 rounded-full border px-3 text-sm font-medium",
-                  (draft.bedrooms ?? "") === value ? "border-navy bg-navy text-on-navy" : "border-line-strong bg-surface text-ink-2 hover:border-navy",
-                )}
-              >
-                {value ? `${value}+` : "Any"}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Min rent / year">
-            <Input inputMode="numeric" prefix="₦" placeholder="No min" value={draft.minRent ?? ""} onChange={(e) => set({ minRent: e.target.value.replace(/\D/g, "") || undefined })} />
+        {mode !== "land" && (
+          <Field label="Home type">
+            <Select value={draft.propertyType ?? ""} onChange={(e) => set({ propertyType: e.target.value || undefined })}>
+              <option value="">Any</option>
+              {HOME_TYPES.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </Select>
           </Field>
-          <Field label="Max rent / year">
-            <Input inputMode="numeric" prefix="₦" placeholder="No max" value={draft.maxRent ?? ""} onChange={(e) => set({ maxRent: e.target.value.replace(/\D/g, "") || undefined })} />
+        )}
+        {mode !== "land" && (
+          <fieldset>
+            <legend className="mb-2 text-sm font-semibold text-ink">Bedrooms</legend>
+            <div className="flex flex-wrap gap-2">
+              {["", "1", "2", "3", "4"].map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={(draft.bedrooms ?? "") === value}
+                  onClick={() => set({ bedrooms: value || undefined })}
+                  className={cn(
+                    "h-9 min-w-14 rounded-full border px-3 text-sm font-medium",
+                    (draft.bedrooms ?? "") === value ? "border-navy bg-navy text-on-navy" : "border-line-strong bg-surface text-ink-2 hover:border-navy",
+                  )}
+                >
+                  {value ? `${value}+` : "Any"}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        )}
+        {mode === "land" && (
+          <Field label="Land use">
+            <Select value={draft.landUse ?? ""} onChange={(e) => set({ landUse: e.target.value || undefined })}>
+              <option value="">Any</option>
+              {Object.entries(LAND_USE_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={mode === "rent" ? "Min rent / year" : "Min price"}>
+            <Input inputMode="numeric" prefix="₦" placeholder="No min" value={draft[priceKeys[0]] ?? ""} onChange={(e) => set({ [priceKeys[0]]: digits(e.target.value) })} />
+          </Field>
+          <Field label={mode === "rent" ? "Max rent / year" : "Max price"}>
+            <Input inputMode="numeric" prefix="₦" placeholder="No max" value={draft[priceKeys[1]] ?? ""} onChange={(e) => set({ [priceKeys[1]]: digits(e.target.value) })} />
           </Field>
         </div>
+        {mode === "land" && (
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Min size (sqm)">
+              <Input inputMode="numeric" placeholder="No min" value={draft.minSize ?? ""} onChange={(e) => set({ minSize: digits(e.target.value) })} />
+            </Field>
+            <Field label="Max size (sqm)">
+              <Input inputMode="numeric" placeholder="No max" value={draft.maxSize ?? ""} onChange={(e) => set({ maxSize: digits(e.target.value) })} />
+            </Field>
+          </div>
+        )}
+        {mode !== "rent" && (
+          <>
+            <Field label="Title document" hint="As stated by the seller. Your lawyer should still search it.">
+              <Select value={draft.titleType ?? ""} onChange={(e) => set({ titleType: e.target.value || undefined })}>
+                <option value="">Any</option>
+                {Object.entries(TITLE_TYPE_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Listed by">
+              <Select value={draft.listerType ?? ""} onChange={(e) => set({ listerType: e.target.value || undefined })}>
+                <option value="">Anyone</option>
+                {Object.entries(LISTER_TYPE_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}s
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </>
+        )}
         <div className="grid gap-1">
-          <Checkbox label="Furnished" checked={draft.isFurnished === "true"} onChange={(e) => set({ isFurnished: e.target.checked ? "true" : undefined })} />
-          <Checkbox label="Serviced" description="Estate management handles utilities and upkeep" checked={draft.isServiced === "true"} onChange={(e) => set({ isServiced: e.target.checked ? "true" : undefined })} />
+          {mode === "rent" && (
+            <>
+              <Checkbox label="Furnished" checked={draft.isFurnished === "true"} onChange={(e) => set({ isFurnished: e.target.checked ? "true" : undefined })} />
+              <Checkbox
+                label="Serviced"
+                description="Estate management handles utilities and upkeep"
+                checked={draft.isServiced === "true"}
+                onChange={(e) => set({ isServiced: e.target.checked ? "true" : undefined })}
+              />
+            </>
+          )}
+          <Checkbox
+            label="Verified listers only"
+            description="Lettr has checked their ID"
+            checked={draft.verifiedOnly === "true"}
+            onChange={(e) => set({ verifiedOnly: e.target.checked ? "true" : undefined })}
+          />
         </div>
       </div>
     </Dialog>
@@ -156,9 +271,29 @@ export function ListingsBrowser() {
   const page = Number(filters.page ?? 1);
   const total = data?.pagination.total ?? 0;
   const totalPages = data?.pagination.totalPages ?? 1;
+  const mode = modeOf(filters);
+  const [one, many] = NOUNS[mode];
+  const featured = data?.featured ?? [];
 
   return (
     <div>
+      <div role="tablist" aria-label="What are you looking for?" className="mb-4 inline-flex rounded-full border border-line bg-surface p-1">
+        {MODES.map((m) => (
+          <button
+            key={m.mode}
+            type="button"
+            role="tab"
+            aria-selected={mode === m.mode}
+            onClick={() => mode !== m.mode && update({ ...Object.fromEntries(MODE_FILTERS.map((k) => [k, undefined])), ...m.filters })}
+            className={cn(
+              "h-9 rounded-full px-5 text-sm font-semibold transition-colors",
+              mode === m.mode ? "bg-navy text-on-navy" : "text-ink-2 hover:text-ink",
+            )}
+          >
+            {m.label}
+          </button>
+        ))}
+      </div>
       <div className="flex flex-col gap-3 md:flex-row md:items-center">
         <form
           role="search"
@@ -218,7 +353,7 @@ export function ListingsBrowser() {
           <button
             type="button"
             className="text-[13px] font-semibold text-muted hover:text-ink"
-            onClick={() => update(Object.fromEntries(FILTER_KEYS.filter((k) => k !== "sortBy").map((k) => [k, undefined])))}
+            onClick={() => update(Object.fromEntries(FILTER_KEYS.filter((k) => k !== "sortBy" && k !== "dealType" && k !== "category").map((k) => [k, undefined])))}
           >
             Clear all
           </button>
@@ -226,8 +361,24 @@ export function ListingsBrowser() {
       )}
 
       <p className="mt-5 text-sm text-muted" aria-live="polite">
-        {isPending ? "Searching…" : `${total.toLocaleString()} ${total === 1 ? "home" : "homes"}${filters.state ? ` in ${filters.state}` : ""} · prices are per year`}
+        {isPending
+          ? "Searching…"
+          : `${total.toLocaleString()} ${total === 1 ? one : many}${mode === "rent" ? "" : " for sale"}${filters.state ? ` in ${filters.state}` : ""}${mode === "rent" ? " · prices are per year" : ""}`}
       </p>
+
+      {featured.length > 0 && (
+        <section aria-labelledby="featured-heading" className="mt-4 rounded-media border border-brass/40 bg-surface-2 p-4">
+          <h2 id="featured-heading" className="flex items-center gap-2 text-sm font-semibold text-ink">
+            <Sparkles className="size-4 text-brass" aria-hidden /> Featured
+            <span className="font-normal text-muted">· listers pay to show these here</span>
+          </h2>
+          <div className="mt-3 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {featured.map((listing) => (
+              <ListingCard key={listing.id} listing={listing} />
+            ))}
+          </div>
+        </section>
+      )}
 
       <div className={cn("mt-4 transition-opacity", isFetching && !isPending && "opacity-60")}>
         {isPending ? (
@@ -237,14 +388,17 @@ export function ListingsBrowser() {
             ))}
           </div>
         ) : isError ? (
-          <ErrorState message="We couldn't load homes right now." onRetry={() => refetch()} />
+          <ErrorState message={`We couldn't load ${many} right now.`} onRetry={() => refetch()} />
         ) : data.listings.length === 0 ? (
           <EmptyState
             icon={<Search className="size-5" />}
-            title="No homes match these filters"
-            description="Try a wider budget, fewer bedrooms, or a nearby area."
+            title={`No ${many} match these filters`}
+            description={mode === "land" ? "Try a wider budget, a different size, or a nearby area." : "Try a wider budget, fewer bedrooms, or a nearby area."}
             action={
-              <Button variant="secondary" onClick={() => update(Object.fromEntries(FILTER_KEYS.map((k) => [k, undefined])))}>
+              <Button
+                variant="secondary"
+                onClick={() => update(Object.fromEntries(FILTER_KEYS.filter((k) => k !== "dealType" && k !== "category").map((k) => [k, undefined])))}
+              >
                 Clear filters
               </Button>
             }

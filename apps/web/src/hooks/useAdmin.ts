@@ -17,13 +17,24 @@ export interface AdminOverview {
   escrow: { count: number; total: number };
   payoutIssues: number;
   released: { count: number; total: number; platformFees: number };
+  marketplace?: {
+    liveByDealType: Record<string, number>;
+    heldForReview: number;
+    openReports: number;
+    featuredNow: number;
+    openChecks: number;
+    revenue: Record<string, { count: number; total: number }>;
+  };
 }
 
 export function useAdminOverview() {
   return useQuery({ queryKey: ["admin", "overview"], queryFn: () => api<AdminOverview>("get", "/api/admin/overview") });
 }
 
-export function useAdminList<T>(resource: "users" | "listings" | "payments" | "audit-log", params: { q?: string; status?: string; page?: number }) {
+export function useAdminList<T>(
+  resource: "users" | "listings" | "payments" | "audit-log" | "reports" | "marketplace-payments" | "checks",
+  params: { q?: string; status?: string; page?: number; [key: string]: string | number | undefined },
+) {
   const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)]));
   return useQuery({
     queryKey: ["admin", resource, params],

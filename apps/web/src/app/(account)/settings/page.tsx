@@ -7,7 +7,7 @@ import { FormError } from "../../../components/auth/AuthHeading";
 import { ThemeToggle } from "../../../components/layout/brand";
 import { Button } from "../../../components/ui/button";
 import { Avatar, Card, PageHeader } from "../../../components/ui/display";
-import { Checkbox, Field, Input, Textarea } from "../../../components/ui/field";
+import { Checkbox, Field, Input, Select, Textarea } from "../../../components/ui/field";
 import { useChangePassword } from "../../../hooks/useAuth";
 import { useUpdateProfile, useUploadAvatar } from "../../../hooks/useAccount";
 import { errorMessage } from "../../../lib/api";
@@ -172,18 +172,52 @@ function LandlordSection({ user }: { user: Me }) {
   const update = useUpdateProfile();
   const [businessName, setBusinessName] = useState(user.landlordProfile?.businessName ?? "");
   const [bio, setBio] = useState(user.landlordProfile?.bio ?? "");
+  const [listerType, setListerType] = useState<string>(user.landlordProfile?.listerType ?? "OWNER");
+  const [cacNumber, setCacNumber] = useState(user.landlordProfile?.cacNumber ?? "");
+  const [professionalLicence, setProfessionalLicence] = useState(user.landlordProfile?.professionalLicence ?? "");
+  const [officeAddress, setOfficeAddress] = useState(user.landlordProfile?.officeAddress ?? "");
+  const business = listerType !== "OWNER";
   return (
-    <Section title="Landlord profile" description="Shown on your listings and public profile page.">
+    <Section title="Lister profile" description="Shown on your listings and public profile page.">
       <form
         className="grid gap-4"
         onSubmit={(e) => {
           e.preventDefault();
-          update.mutate({ landlordProfile: { businessName: businessName.trim() || undefined, bio: bio.trim() || undefined } });
+          update.mutate({
+            landlordProfile: {
+              listerType,
+              businessName: businessName.trim() || undefined,
+              bio: bio.trim() || undefined,
+              cacNumber: cacNumber.trim() || undefined,
+              professionalLicence: professionalLicence.trim() || undefined,
+              officeAddress: officeAddress.trim() || undefined,
+            },
+          });
         }}
       >
-        <Field label="Business name" optional hint="If you let property through a company.">
+        <Field label="You list as" hint="Buyers and tenants see this on every listing.">
+          <Select value={listerType} onChange={(e) => setListerType(e.target.value)} className="max-w-72">
+            <option value="OWNER">The owner</option>
+            <option value="AGENT">An estate agent</option>
+            <option value="DEVELOPER">A developer</option>
+          </Select>
+        </Field>
+        <Field label="Business name" optional hint="If you let or sell property through a company.">
           <Input value={businessName} onChange={(e) => setBusinessName(e.target.value)} />
         </Field>
+        {business && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="CAC registration number" optional hint="e.g. RC 1234567 or BN 1234567">
+              <Input value={cacNumber} onChange={(e) => setCacNumber(e.target.value)} maxLength={30} />
+            </Field>
+            <Field label="Professional licence" optional hint="Agent or surveyor registration, if you have one">
+              <Input value={professionalLicence} onChange={(e) => setProfessionalLicence(e.target.value)} maxLength={60} />
+            </Field>
+            <Field label="Office address" optional className="sm:col-span-2">
+              <Input value={officeAddress} onChange={(e) => setOfficeAddress(e.target.value)} maxLength={200} />
+            </Field>
+          </div>
+        )}
         <Field label="About you" optional>
           <Textarea rows={3} value={bio} onChange={(e) => setBio(e.target.value)} maxLength={500} placeholder="How long you've been letting, how you look after your properties…" />
         </Field>

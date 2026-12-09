@@ -148,9 +148,59 @@ export async function expireStaleInquiries(now = new Date()) {
   return result.count;
 }
 
+/** Sale listings past their paid period come off the market until renewed. */
+export async function expireSaleListings(now = new Date()) {
+  const due = await prisma.listing.findMany({
+    where: { status: "ACTIVE", dealType: "SALE", expiresAt: { lt: now } },
+    select: { id: true, landlordId: true, property: { select: { title: true } } },
+  });
+  for (const listing of due) {
+    const result = await prisma.listing.updateMany({
+      where: { id: listing.id, status: "ACTIVE" },
+      data: { status: "EXPIRED", promotedUntil: null },
+    });
+    if (!result.count) continue;
+    await notify({
+      userId: listing.landlordId,
+      type: "SYSTEM",
+      title: `${listing.property.title} has expired`,
+      body: "Your sale listing's period has ended and buyers can no longer see it. Renew it from your listings to put it back.",
+      link: "/landlord/listings",
+      email: true,
+    });
+  }
+  return due.length;
+}
+
+/** Promotions whose time is up stop being featured. */
+export async function endPromotions(now = new Date()) {
+  const ended = await prisma.promotion.updateMany({ where: { status: "ACTIVE", endsAt: { lt: now } }, data: { status: "EXPIRED" } });
+  // Clear stale markers too; search already ignores them, this just keeps the data honest.
+  await prisma.listing.updateMany({ where: { promotedUntil: { lt: now } }, data: { promotedUntil: null } });
+  // Checkouts abandoned for a day are cancelled so they don't linger as "pending".
+  const abandoned = await prisma.marketplacePayment.findMany({
+    where: { status: "PENDING", createdAt: { lt: addDays(now, -1) } },
+    select: { id: true },
+  });
+  if (abandoned.length) {
+    const ids = abandoned.map((payment) => payment.id);
+    await prisma.marketplacePayment.updateMany({ where: { id: { in: ids }, status: "PENDING" }, data: { status: "CANCELLED" } });
+    await prisma.promotion.updateMany({ where: { paymentId: { in: ids }, status: "PENDING_PAYMENT" }, data: { status: "CANCELLED" } });
+  }
+  return ended.count;
+}
+
 export async function runScheduledTasks() {
   await withLock("scheduler", 4 * 60, async () => {
-    const tasks = { lapseExpiredOffers, lapseUnpaidAcceptances, releaseDueEscrow, sendInspectionReminders, expireStaleInquiries };
+    const tasks = {
+      lapseExpiredOffers,
+      lapseUnpaidAcceptances,
+      releaseDueEscrow,
+      sendInspectionReminders,
+      expireStaleInquiries,
+      expireSaleListings,
+      endPromotions,
+    };
     for (const [name, task] of Object.entries(tasks)) {
       try {
         const count = await task();

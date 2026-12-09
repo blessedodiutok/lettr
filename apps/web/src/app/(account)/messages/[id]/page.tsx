@@ -1,6 +1,6 @@
 "use client";
 
-import { formatCurrency, formatDateTime } from "@lettr/utils";
+import { formatDateTime, formatListingPrice } from "@lettr/utils";
 import { ArrowLeft, Send } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -137,7 +137,7 @@ export default function ThreadPage() {
             <p className="text-[13px] text-muted">
               {thread.listing.property.neighbourhood}, {thread.listing.property.state}
             </p>
-            <p className="tnum mt-2 font-bold text-ink">{formatCurrency(thread.listing.annualRent)} / year</p>
+            <p className="tnum mt-2 font-bold text-ink">{formatListingPrice(thread.listing)}</p>
           </div>
         </Link>
         {!isTenant && (

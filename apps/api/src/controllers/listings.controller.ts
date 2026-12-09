@@ -40,6 +40,10 @@ export async function archiveListing(req: Request, res: Response) {
   ok(res, await listingsService.archiveListing(id(req), req.user!.id));
 }
 
+export async function markSold(req: Request, res: Response) {
+  ok(res, await listingsService.markSold(id(req), req.user!.id));
+}
+
 export async function saveListing(req: Request, res: Response) {
   ok(res, await listingsService.saveListing(id(req), req.user!.id), 201);
 }

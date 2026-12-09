@@ -8,7 +8,9 @@ import {
   Banknote,
   Building2,
   ClipboardList,
+  FileCheck2,
   FileSignature,
+  Flag,
   Gavel,
   Heart,
   Home,
@@ -19,8 +21,9 @@ import {
   Search,
   Settings,
   ShieldCheck,
-  Users,
+  Store,
   type LucideIcon,
+  Users,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -68,6 +71,9 @@ const NAV: Record<Role, NavItem[]> = {
     { href: "/admin/disputes", label: "Disputes", icon: Gavel, tab: true },
     { href: "/admin/payments", label: "Payments", icon: Receipt, tab: true },
     { href: "/admin/listings", label: "Listings", icon: ClipboardList },
+    { href: "/admin/reports", label: "Reports", icon: Flag },
+    { href: "/admin/marketplace", label: "Marketplace", icon: Store },
+    { href: "/admin/checks", label: "Checks", icon: FileCheck2 },
     { href: "/admin/users", label: "Users", icon: Users, tab: true },
     { href: "/admin/audit", label: "Audit log", icon: ScrollText },
   ],

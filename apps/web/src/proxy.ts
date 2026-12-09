@@ -12,6 +12,7 @@ const HOME: Record<Role, string> = { tenant: "/dashboard", landlord: "/landlord/
 const ROLE_AREAS: Array<{ prefix: string; role: Role }> = [
   { prefix: "/dashboard", role: "tenant" },
   { prefix: "/pay", role: "tenant" },
+  { prefix: "/checkout", role: "landlord" },
   { prefix: "/landlord", role: "landlord" },
   { prefix: "/admin", role: "admin" },
 ];
@@ -47,6 +48,7 @@ export const config = {
     "/notifications",
     "/settings/:path*",
     "/pay/:path*",
+    "/checkout/:path*",
     "/auth/login",
     "/auth/signup",
   ],

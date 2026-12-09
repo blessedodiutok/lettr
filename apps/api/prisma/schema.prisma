@@ -2,11 +2,11 @@
 // Complete Lettr database schema — all models, enums, relations, and indexes
 
 generator client {
-    provider = "prisma-client-js"
+  provider = "prisma-client-js"
 }
 
 datasource db {
-    provider = "postgresql"
+  provider = "postgresql"
 }
 
 // ─────────────────────────────────────────────
@@ -14,136 +14,241 @@ datasource db {
 // ─────────────────────────────────────────────
 
 enum UserRole {
-    LANDLORD
-    TENANT
-    ADMIN
+  LANDLORD
+  TENANT
+  ADMIN
 }
 
 enum PropertyType {
-    SELF_CONTAINED // Single room with private bathroom — most common entry-level rental in Nigeria
-    MINI_FLAT // Living room + bedroom + kitchen + bathroom
-    ONE_BEDROOM // One bedroom flat
-    TWO_BEDROOM // Two bedroom flat
-    THREE_BEDROOM // Three bedroom flat
-    FOUR_BEDROOM // Four bedroom flat
-    DUPLEX // Two-storey house, typically 3–5 bedrooms
-    BUNGALOW // Single-storey detached house
-    BOYS_QUARTERS // BQ — staff/guest quarters, typically behind main house
-    MANSION // Large luxury property, 5+ bedrooms
-    PENTHOUSE // Top-floor luxury apartment
-    STUDIO // Open-plan single room with kitchenette
-    TERRACE // Row house / terraced property
-    SEMI_DETACHED // Semi-detached house
-    DETACHED // Fully detached house
+  SELF_CONTAINED // Single room with private bathroom — most common entry-level rental in Nigeria
+  MINI_FLAT // Living room + bedroom + kitchen + bathroom
+  ONE_BEDROOM // One bedroom flat
+  TWO_BEDROOM // Two bedroom flat
+  THREE_BEDROOM // Three bedroom flat
+  FOUR_BEDROOM // Four bedroom flat
+  DUPLEX // Two-storey house, typically 3–5 bedrooms
+  BUNGALOW // Single-storey detached house
+  BOYS_QUARTERS // BQ — staff/guest quarters, typically behind main house
+  MANSION // Large luxury property, 5+ bedrooms
+  PENTHOUSE // Top-floor luxury apartment
+  STUDIO // Open-plan single room with kitchenette
+  TERRACE // Row house / terraced property
+  SEMI_DETACHED // Semi-detached house
+  DETACHED // Fully detached house
+  LAND // A plot or parcel of land; details live in LandDetails
 }
 
 enum ListingStatus {
-    DRAFT // Landlord is still filling in details — not visible to tenants
-    ACTIVE // Published and visible to all tenants
-    UNDER_OFFER // A tenant has paid — pending handover confirmation
-    TAKEN // Tenancy confirmed — removed from search results
-    SUSPENDED // Admin has suspended due to policy violation
-    ARCHIVED // Landlord has archived — no longer listed
+  DRAFT // Landlord is still filling in details — not visible to tenants
+  ACTIVE // Published and visible to all tenants
+  UNDER_OFFER // A tenant has paid — pending handover confirmation
+  TAKEN // Tenancy confirmed — removed from search results
+  SUSPENDED // Admin has suspended due to policy violation
+  ARCHIVED // Landlord has archived — no longer listed
+  PENDING_REVIEW // Held by automatic moderation checks until an admin approves it
+  EXPIRED // A paid listing period ended; the lister can renew it
+}
+
+// ── Marketplace (Stage B) ─────────────────────────
+
+enum DealType {
+  RENT // Let for a yearly rent through the protected rental flow
+  SALE // For sale; enquiries and viewings only, the purchase happens outside Lettr
+}
+
+enum ListerType {
+  OWNER // Lists their own property
+  AGENT // Markets property on an owner's behalf
+  DEVELOPER // Sells or lets units in their own developments
+}
+
+enum TitleType {
+  CERTIFICATE_OF_OCCUPANCY // C of O
+  GOVERNORS_CONSENT
+  REGISTERED_CONVEYANCE
+  DEED_OF_ASSIGNMENT
+  GAZETTE // Land released by government gazette
+  EXCISION // Land excised from a government acquisition
+  SURVEY_PLAN_ONLY
+  OTHER
+}
+
+enum LandUse {
+  RESIDENTIAL
+  COMMERCIAL
+  MIXED_USE
+  AGRICULTURAL
+  INDUSTRIAL
+}
+
+enum LandTerrain {
+  DRY
+  WETLAND
+  MIXED
+}
+
+enum PaymentPurpose {
+  RENT // Rent and move-in costs, held in escrow (the Payment model)
+  LISTING_FEE // A paid period for a sale or land listing
+  PROMOTION // A featured placement for a listing
+  AGENT_SUBSCRIPTION // Future: plans for agents
+  DEVELOPER_SUBSCRIPTION // Future: plans for developers
+  VERIFICATION_REPORT // Future: paid title and survey checks by partners
+  RESERVATION_DEPOSIT // Future, only after legal approval: refundable hold on a property
+}
+
+enum MarketplacePaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+  CANCELLED
+}
+
+enum PromotionPlan {
+  FEATURED_7_DAYS
+  FEATURED_30_DAYS
+}
+
+enum PromotionStatus {
+  PENDING_PAYMENT
+  ACTIVE
+  EXPIRED
+  CANCELLED
+}
+
+enum ReportReason {
+  SCAM // Asks for money before a viewing, fake owner, etc.
+  MISLEADING // Photos, price or details don't match
+  ALREADY_TAKEN
+  DUPLICATE
+  WRONG_PRICE
+  OFFENSIVE
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  ACTIONED // An admin acted on the listing
+  DISMISSED
+}
+
+enum VerificationKind {
+  IDENTITY
+  OWNERSHIP // Proof the lister owns the property or may market it
+  TITLE_DOCUMENT // The title document was reviewed
+  LAND_SURVEY // Survey plan charted against government records
+  REGISTRY_SEARCH // Land registry search
+  PHYSICAL_INSPECTION // Someone visited the property
+  AGENT_REGISTRATION // Business or professional registration checked
+}
+
+enum VerificationCheckStatus {
+  REQUESTED
+  IN_PROGRESS
+  PASSED
+  FAILED
+  CANCELLED
 }
 
 enum PaymentStatus {
-    PENDING // Payment initiated but not yet confirmed by Paystack
-    PROCESSING // Paystack webhook received — escrow holding funds
-    IN_ESCROW // Funds held by Lettr — awaiting handover confirmation
-    RELEASED // Funds released to landlord after confirmed handover
-    FAILED // Payment failed at Paystack level
-    REFUNDED // Full refund issued to tenant
-    PARTIALLY_REFUNDED // Partial refund (e.g. caution fee dispute)
+  PENDING // Payment initiated but not yet confirmed by Paystack
+  PROCESSING // Paystack webhook received — escrow holding funds
+  IN_ESCROW // Funds held by Lettr — awaiting handover confirmation
+  RELEASED // Funds released to landlord after confirmed handover
+  FAILED // Payment failed at Paystack level
+  REFUNDED // Full refund issued to tenant
+  PARTIALLY_REFUNDED // Partial refund (e.g. caution fee dispute)
 }
 
 enum VerificationStatus {
-    UNVERIFIED // No documents submitted
-    PENDING_REVIEW // Documents uploaded — awaiting admin review
-    VERIFIED // Admin has approved — green badge shown
-    REJECTED // Admin rejected — reason stored in rejectionReason field
+  UNVERIFIED // No documents submitted
+  PENDING_REVIEW // Documents uploaded — awaiting admin review
+  VERIFIED // Admin has approved — green badge shown
+  REJECTED // Admin rejected — reason stored in rejectionReason field
 }
 
 enum DisputeStatus {
-    OPEN
-    UNDER_REVIEW
-    RESOLVED
-    REJECTED
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  REJECTED
 }
 
 enum InquiryStatus {
-    OPEN // Tenant has sent initial inquiry
-    RESPONDED // Landlord has replied
-    INSPECTION_SCHEDULED // Inspection date/time set
-    INSPECTION_COMPLETED // Landlord marked inspection as done
-    OFFER_MADE // Landlord has offered the property to this tenant
-    ACCEPTED // Tenant has accepted the offer — awaiting payment
-    DECLINED // Either party declined
-    EXPIRED // No activity for 30 days — auto-closed
+  OPEN // Tenant has sent initial inquiry
+  RESPONDED // Landlord has replied
+  INSPECTION_SCHEDULED // Inspection date/time set
+  INSPECTION_COMPLETED // Landlord marked inspection as done
+  OFFER_MADE // Landlord has offered the property to this tenant
+  ACCEPTED // Tenant has accepted the offer — awaiting payment
+  DECLINED // Either party declined
+  EXPIRED // No activity for 30 days — auto-closed
 }
 
 enum MaintenanceStatus {
-    OPEN // Tenant submitted request — not yet acknowledged
-    ACKNOWLEDGED // Landlord has seen and acknowledged the request
-    IN_PROGRESS // Landlord confirmed fix is underway
-    RESOLVED // Landlord marked as resolved
-    DISPUTED // Tenant disputes the resolution
-    CLOSED // Both parties confirmed resolved
+  OPEN // Tenant submitted request — not yet acknowledged
+  ACKNOWLEDGED // Landlord has seen and acknowledged the request
+  IN_PROGRESS // Landlord confirmed fix is underway
+  RESOLVED // Landlord marked as resolved
+  DISPUTED // Tenant disputes the resolution
+  CLOSED // Both parties confirmed resolved
 }
 
 enum AmenityType {
-    // Utilities
-    PREPAID_ELECTRICITY
-    POSTPAID_ELECTRICITY
-    CONSTANT_ELECTRICITY // Generator or solar backup
-    WATER_SUPPLY
-    BOREHOLE
-    INTERNET_FIBRE
-    INTERNET_CABLE
-    // Security
-    SECURITY_GUARD
-    CCTV
-    GATED_ESTATE
-    INTERCOM
-    // Facilities
-    PARKING_SPACE
-    SWIMMING_POOL
-    GYM
-    PLAYGROUND
-    GENERATOR_COMMON // Estate-wide generator
-    GENERATOR_PRIVATE // Dedicated generator for the unit
-    // Kitchen & Laundry
-    GAS_COOKER
-    WASHING_MACHINE_POINT
-    // Climate
-    AIR_CONDITIONING
-    CEILING_FAN
-    // External
-    GARDEN
-    BALCONY
-    ROOFTOP_TERRACE
-    SERVANTS_QUARTERS
+  // Utilities
+  PREPAID_ELECTRICITY
+  POSTPAID_ELECTRICITY
+  CONSTANT_ELECTRICITY // Generator or solar backup
+  WATER_SUPPLY
+  BOREHOLE
+  INTERNET_FIBRE
+  INTERNET_CABLE
+  // Security
+  SECURITY_GUARD
+  CCTV
+  GATED_ESTATE
+  INTERCOM
+  // Facilities
+  PARKING_SPACE
+  SWIMMING_POOL
+  GYM
+  PLAYGROUND
+  GENERATOR_COMMON // Estate-wide generator
+  GENERATOR_PRIVATE // Dedicated generator for the unit
+  // Kitchen & Laundry
+  GAS_COOKER
+  WASHING_MACHINE_POINT
+  // Climate
+  AIR_CONDITIONING
+  CEILING_FAN
+  // External
+  GARDEN
+  BALCONY
+  ROOFTOP_TERRACE
+  SERVANTS_QUARTERS
 }
 
 enum NotificationType {
-    INQUIRY_RECEIVED // New inquiry from a tenant
-    INQUIRY_RESPONDED // Landlord replied to inquiry
-    INSPECTION_SCHEDULED // Inspection booking confirmed
-    INSPECTION_REMINDER // 24hr reminder before inspection
-    OFFER_MADE // Landlord offered property to tenant
-    PAYMENT_INITIATED // Payment started
-    PAYMENT_CONFIRMED // Paystack confirmed payment
-    FUNDS_IN_ESCROW // Escrow holding funds — awaiting handover
-    FUNDS_RELEASED // Rent transferred to landlord
-    PAYMENT_FAILED // Payment failed
-    HANDOVER_CONFIRMED // Property handed over — tenancy starts
-    AGREEMENT_READY // Tenancy agreement ready to sign
-    AGREEMENT_SIGNED // Both parties signed
-    MAINTENANCE_REQUEST // Tenant submitted maintenance request
-    MAINTENANCE_UPDATE // Landlord updated maintenance status
-    VERIFICATION_APPROVED // Profile verified by admin
-    VERIFICATION_REJECTED // Verification rejected with reason
-    REVIEW_RECEIVED // New review on a listing or profile
-    SYSTEM // Platform-wide announcements
+  INQUIRY_RECEIVED // New inquiry from a tenant
+  INQUIRY_RESPONDED // Landlord replied to inquiry
+  INSPECTION_SCHEDULED // Inspection booking confirmed
+  INSPECTION_REMINDER // 24hr reminder before inspection
+  OFFER_MADE // Landlord offered property to tenant
+  PAYMENT_INITIATED // Payment started
+  PAYMENT_CONFIRMED // Paystack confirmed payment
+  FUNDS_IN_ESCROW // Escrow holding funds — awaiting handover
+  FUNDS_RELEASED // Rent transferred to landlord
+  PAYMENT_FAILED // Payment failed
+  HANDOVER_CONFIRMED // Property handed over — tenancy starts
+  AGREEMENT_READY // Tenancy agreement ready to sign
+  AGREEMENT_SIGNED // Both parties signed
+  MAINTENANCE_REQUEST // Tenant submitted maintenance request
+  MAINTENANCE_UPDATE // Landlord updated maintenance status
+  VERIFICATION_APPROVED // Profile verified by admin
+  VERIFICATION_REJECTED // Verification rejected with reason
+  REVIEW_RECEIVED // New review on a listing or profile
+  SYSTEM // Platform-wide announcements
 }
 
 // ─────────────────────────────────────────────
@@ -151,47 +256,53 @@ enum NotificationType {
 // ─────────────────────────────────────────────
 
 model User {
-    id              String    @id @default(cuid())
-    email           String    @unique
-    phone           String?   @unique
-    passwordHash    String
-    role            UserRole
-    firstName       String
-    lastName        String
-    avatarUrl       String?
-    isEmailVerified Boolean   @default(false)
-    isPhoneVerified Boolean   @default(false)
-    isActive        Boolean   @default(true)
-    lastLoginAt     DateTime?
-    fcmTokens       String[] // Firebase Cloud Messaging tokens — one per device
-    createdAt       DateTime  @default(now())
-    updatedAt       DateTime  @updatedAt
+  id              String    @id @default(cuid())
+  email           String    @unique
+  phone           String?   @unique
+  passwordHash    String
+  role            UserRole
+  firstName       String
+  lastName        String
+  avatarUrl       String?
+  isEmailVerified Boolean   @default(false)
+  isPhoneVerified Boolean   @default(false)
+  isActive        Boolean   @default(true)
+  lastLoginAt     DateTime?
+  fcmTokens       String[] // Firebase Cloud Messaging tokens — one per device
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
-    // Relations
-    landlordProfile     LandlordProfile?
-    tenantProfile       TenantProfile?
-    listings            Listing[]              @relation("LandlordListings")
-    inquiriesAsTenant   Inquiry[]              @relation("TenantInquiries")
-    inquiriesAsLandlord Inquiry[]              @relation("LandlordInquiries")
-    tenanciesAsTenant   TenancyAgreement[]     @relation("TenantTenancies")
-    tenanciesAsLandlord TenancyAgreement[]     @relation("LandlordTenancies")
-    payments            Payment[]
-    reviewsGiven        Review[]               @relation("ReviewsGiven")
-    reviewsReceived     Review[]               @relation("ReviewsReceived")
-    savedListings       SavedListing[]
-    notifications       Notification[]
-    verificationDocs    VerificationDocument[]
-    documentsReviewed   VerificationDocument[] @relation("VerificationReviewer")
-    messages            Message[]
-    disputesOpened      PaymentDispute[]        @relation("DisputeOpenedBy")
-    disputesResolved    PaymentDispute[]        @relation("DisputeResolvedBy")
-    maintenanceRequests MaintenanceRequest[]
-    properties          Property[]             @relation("LandlordProperties")
-    adminActions        AdminAction[]
+  // Relations
+  landlordProfile     LandlordProfile?
+  tenantProfile       TenantProfile?
+  listings            Listing[]              @relation("LandlordListings")
+  inquiriesAsTenant   Inquiry[]              @relation("TenantInquiries")
+  inquiriesAsLandlord Inquiry[]              @relation("LandlordInquiries")
+  tenanciesAsTenant   TenancyAgreement[]     @relation("TenantTenancies")
+  tenanciesAsLandlord TenancyAgreement[]     @relation("LandlordTenancies")
+  payments            Payment[]
+  reviewsGiven        Review[]               @relation("ReviewsGiven")
+  reviewsReceived     Review[]               @relation("ReviewsReceived")
+  savedListings       SavedListing[]
+  notifications       Notification[]
+  verificationDocs    VerificationDocument[]
+  documentsReviewed   VerificationDocument[] @relation("VerificationReviewer")
+  messages            Message[]
+  disputesOpened      PaymentDispute[]       @relation("DisputeOpenedBy")
+  disputesResolved    PaymentDispute[]       @relation("DisputeResolvedBy")
+  maintenanceRequests MaintenanceRequest[]
+  properties          Property[]             @relation("LandlordProperties")
+  adminActions        AdminAction[]
+  marketplacePayments MarketplacePayment[]
+  promotionsBought    Promotion[]
+  listingReports      ListingReport[]        @relation("ListingReporter")
+  reportsResolved     ListingReport[]        @relation("ListingReportResolver")
+  verificationChecks  VerificationCheck[]    @relation("VerificationCheckSubject")
+  checksPerformed     VerificationCheck[]    @relation("VerificationCheckPerformer")
 
-    @@index([email])
-    @@index([role])
-    @@map("users")
+  @@index([email])
+  @@index([role])
+  @@map("users")
 }
 
 // ─────────────────────────────────────────────
@@ -199,29 +310,34 @@ model User {
 // ─────────────────────────────────────────────
 
 model LandlordProfile {
-    id                     String             @id @default(cuid())
-    userId                 String             @unique
-    user                   User               @relation(fields: [userId], references: [id], onDelete: Cascade, map: "fk_landlord_profile_user")
-    businessName           String? // Optional: if renting as a company/agency
-    bio                    String?
-    verificationStatus     VerificationStatus @default(UNVERIFIED)
-    verifiedAt             DateTime?
-    rejectionReason        String?
-    totalListings          Int                @default(0)
-    totalRentalsCompleted  Int                @default(0)
-    averageRating          Float              @default(0)
-    totalReviews           Int                @default(0)
-    bankAccountName        String?
-    bankAccountNumber      String?
-    bankCode               String? // Paystack bank code for disbursement
-    bankName               String?
-    bankAccountVerifiedAt  DateTime? // Set when Paystack resolves the account name
-    paystackSubAccountCode String? // Paystack subaccount for split payments
-    createdAt              DateTime           @default(now())
-    updatedAt              DateTime           @updatedAt
+  id                     String             @id @default(cuid())
+  userId                 String             @unique
+  user                   User               @relation(fields: [userId], references: [id], onDelete: Cascade, map: "fk_landlord_profile_user")
+  businessName           String? // Optional: if renting as a company/agency
+  listerType             ListerType         @default(OWNER)
+  cacNumber              String? // RC or BN number for agencies and developers
+  professionalLicence    String? // e.g. estate surveyors' or agents' registration number
+  officeAddress          String?
+  bio                    String?
+  verificationStatus     VerificationStatus @default(UNVERIFIED)
+  verifiedAt             DateTime?
+  rejectionReason        String?
+  totalListings          Int                @default(0)
+  totalRentalsCompleted  Int                @default(0)
+  averageRating          Float              @default(0)
+  totalReviews           Int                @default(0)
+  bankAccountName        String?
+  bankAccountNumber      String?
+  bankCode               String? // Paystack bank code for disbursement
+  bankName               String?
+  bankAccountVerifiedAt  DateTime? // Set when Paystack resolves the account name
+  paystackSubAccountCode String? // Paystack subaccount for split payments
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
 
-    @@index([verificationStatus])
-    @@map("landlord_profiles")
+  @@index([verificationStatus])
+  @@index([listerType])
+  @@map("landlord_profiles")
 }
 
 // ─────────────────────────────────────────────
@@ -229,27 +345,27 @@ model LandlordProfile {
 // ─────────────────────────────────────────────
 
 model TenantProfile {
-    id                String   @id @default(cuid())
-    userId            String   @unique
-    user              User     @relation(fields: [userId], references: [id], onDelete: Cascade, map: "fk_tenant_profile_user")
-    occupation        String?
-    employerName      String?
-    monthlyIncome     Decimal? @db.Decimal(14, 2) // In Naira — used for affordability screening
-    numberOfOccupants Int? // How many people will live in the property
-    hasPets           Boolean  @default(false)
-    petDescription    String?
-    smokingHousehold  Boolean  @default(false)
-    previousAddress   String?
-    reasonForMoving   String?
-    nextOfKinName     String?
-    nextOfKinPhone    String?
-    nextOfKinRelation String?
-    averageRating     Float    @default(0)
-    totalReviews      Int      @default(0)
-    createdAt         DateTime @default(now())
-    updatedAt         DateTime @updatedAt
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade, map: "fk_tenant_profile_user")
+  occupation        String?
+  employerName      String?
+  monthlyIncome     Decimal? @db.Decimal(14, 2) // In Naira — used for affordability screening
+  numberOfOccupants Int? // How many people will live in the property
+  hasPets           Boolean  @default(false)
+  petDescription    String?
+  smokingHousehold  Boolean  @default(false)
+  previousAddress   String?
+  reasonForMoving   String?
+  nextOfKinName     String?
+  nextOfKinPhone    String?
+  nextOfKinRelation String?
+  averageRating     Float    @default(0)
+  totalReviews      Int      @default(0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
-    @@map("tenant_profiles")
+  @@map("tenant_profiles")
 }
 
 // ─────────────────────────────────────────────
@@ -257,39 +373,43 @@ model TenantProfile {
 // ─────────────────────────────────────────────
 
 model Property {
-    id            String          @id @default(cuid())
-    landlordId    String
-    landlord      User            @relation("LandlordProperties", fields: [landlordId], references: [id], onDelete: Restrict, map: "fk_property_landlord")
-    title         String
-    description   String
-    propertyType  PropertyType
-    address       String
-    neighbourhood String
-    lga           String // Local Government Area — Nigerian administrative unit below state
-    state         String // Nigerian state: Lagos, Abuja (FCT), Rivers, etc.
-    latitude      Float?
-    longitude     Float?
-    bedrooms      Int             @default(0) // 0 = self-contained/studio
-    bathrooms     Int             @default(1)
-    toilets       Int             @default(1)
-    parkingSpaces Int             @default(0)
-    sizeInSqm     Float?
-    isFurnished   Boolean         @default(false)
-    isServiced    Boolean         @default(false) // Estate management handles utilities/maintenance
-    isNewBuild    Boolean         @default(false)
-    yearBuilt     Int?
-    photos        PropertyPhoto[]
-    amenities     Amenity[]
-    listings      Listing[]
-    createdAt     DateTime        @default(now())
-    updatedAt     DateTime        @updatedAt
+  id                 String              @id @default(cuid())
+  landlordId         String
+  landlord           User                @relation("LandlordProperties", fields: [landlordId], references: [id], onDelete: Restrict, map: "fk_property_landlord")
+  title              String
+  description        String
+  propertyType       PropertyType
+  address            String
+  neighbourhood      String
+  lga                String // Local Government Area — Nigerian administrative unit below state
+  state              String // Nigerian state: Lagos, Abuja (FCT), Rivers, etc.
+  latitude           Float?
+  longitude          Float?
+  bedrooms           Int                 @default(0) // 0 = self-contained/studio
+  bathrooms          Int                 @default(1)
+  toilets            Int                 @default(1)
+  parkingSpaces      Int                 @default(0)
+  sizeInSqm          Float?
+  isFurnished        Boolean             @default(false)
+  isServiced         Boolean             @default(false) // Estate management handles utilities/maintenance
+  isNewBuild         Boolean             @default(false)
+  yearBuilt          Int?
+  titleType          TitleType? // The title document the lister says they hold
+  titleReference     String? // Private: the document or survey plan number
+  landDetails        LandDetails?
+  photos             PropertyPhoto[]
+  amenities          Amenity[]
+  listings           Listing[]
+  verificationChecks VerificationCheck[]
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
 
-    @@index([state])
-    @@index([lga])
-    @@index([neighbourhood])
-    @@index([propertyType])
-    @@index([landlordId])
-    @@map("properties")
+  @@index([state])
+  @@index([lga])
+  @@index([neighbourhood])
+  @@index([propertyType])
+  @@index([landlordId])
+  @@map("properties")
 }
 
 // ─────────────────────────────────────────────
@@ -297,19 +417,19 @@ model Property {
 // ─────────────────────────────────────────────
 
 model PropertyPhoto {
-    id           String   @id @default(cuid())
-    propertyId   String
-    property     Property @relation(fields: [propertyId], references: [id], onDelete: Cascade, map: "fk_photo_property")
-    url          String // Cloudinary URL
-    publicId     String // Cloudinary public_id — needed to delete the image
-    altText      String?
-    isCover      Boolean  @default(false) // The main thumbnail shown on listing cards
-    displayOrder Int      @default(0) // Controls photo gallery sequence
-    createdAt    DateTime @default(now())
-    updatedAt    DateTime @updatedAt
+  id           String   @id @default(cuid())
+  propertyId   String
+  property     Property @relation(fields: [propertyId], references: [id], onDelete: Cascade, map: "fk_photo_property")
+  url          String // Cloudinary URL
+  publicId     String // Cloudinary public_id — needed to delete the image
+  altText      String?
+  isCover      Boolean  @default(false) // The main thumbnail shown on listing cards
+  displayOrder Int      @default(0) // Controls photo gallery sequence
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
-    @@index([propertyId])
-    @@map("property_photos")
+  @@index([propertyId])
+  @@map("property_photos")
 }
 
 // ─────────────────────────────────────────────
@@ -317,17 +437,17 @@ model PropertyPhoto {
 // ─────────────────────────────────────────────
 
 model Amenity {
-    id         String      @id @default(cuid())
-    propertyId String
-    property   Property    @relation(fields: [propertyId], references: [id], onDelete: Cascade, map: "fk_amenity_property")
-    type       AmenityType
-    notes      String? // Optional detail: "24/7 generator" vs "8hrs/day generator"
-    createdAt  DateTime    @default(now())
-    updatedAt  DateTime    @updatedAt
+  id         String      @id @default(cuid())
+  propertyId String
+  property   Property    @relation(fields: [propertyId], references: [id], onDelete: Cascade, map: "fk_amenity_property")
+  type       AmenityType
+  notes      String? // Optional detail: "24/7 generator" vs "8hrs/day generator"
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
 
-    @@unique([propertyId, type], map: "uq_amenity_property_type")
-    @@index([propertyId])
-    @@map("amenities")
+  @@unique([propertyId, type], map: "uq_amenity_property_type")
+  @@index([propertyId])
+  @@map("amenities")
 }
 
 // ─────────────────────────────────────────────
@@ -337,43 +457,58 @@ model Amenity {
 // ─────────────────────────────────────────────
 
 model Listing {
-    id                     String             @id @default(cuid())
-    propertyId             String
-    property               Property           @relation(fields: [propertyId], references: [id], onDelete: Restrict, map: "fk_listing_property")
-    landlordId             String
-    landlord               User               @relation("LandlordListings", fields: [landlordId], references: [id], onDelete: Restrict, map: "fk_listing_landlord")
-    status                 ListingStatus      @default(DRAFT)
-    annualRent             Decimal            @db.Decimal(14, 2) // In Naira — always annual, never monthly
-    cautionFee             Decimal            @db.Decimal(14, 2) // Refundable deposit
-    agencyFee              Decimal            @default(0) @db.Decimal(14, 2)
-    serviceCharge          Decimal            @default(0) @db.Decimal(14, 2)
-    legalFee               Decimal            @default(0) @db.Decimal(14, 2)
-    availableFrom          DateTime
-    minimumLeaseTerm       Int                @default(12) // Months
-    maximumOccupants       Int?
-    petsAllowed            Boolean            @default(false)
-    smokingAllowed         Boolean            @default(false)
-    viewCount              Int                @default(0)
-    publishedAt            DateTime?
-    takenAt                DateTime?
-    // Tenant screening requirements
-    requiresEmployment     Boolean            @default(false)
-    requiresGuarantor      Boolean            @default(false)
-    additionalRequirements String?
-    inquiries              Inquiry[]
-    tenancyAgreements      TenancyAgreement[]
-    payments               Payment[]
-    reviews                Review[]
-    savedBy                SavedListing[]
-    createdAt              DateTime           @default(now())
-    updatedAt              DateTime           @updatedAt
+  id                     String               @id @default(cuid())
+  propertyId             String
+  property               Property             @relation(fields: [propertyId], references: [id], onDelete: Restrict, map: "fk_listing_property")
+  landlordId             String
+  landlord               User                 @relation("LandlordListings", fields: [landlordId], references: [id], onDelete: Restrict, map: "fk_listing_landlord")
+  status                 ListingStatus        @default(DRAFT)
+  dealType               DealType             @default(RENT)
+  // Headline price in Naira: the annual rent for RENT, the asking price for SALE.
+  // A database CHECK keeps price equal to annualRent for every rental.
+  price                  Decimal              @db.Decimal(14, 2)
+  isPriceNegotiable      Boolean              @default(false)
+  annualRent             Decimal?             @db.Decimal(14, 2) // In Naira, always annual. Required for RENT (database CHECK)
+  cautionFee             Decimal?             @db.Decimal(14, 2) // Refundable deposit. Required for RENT (database CHECK)
+  agencyFee              Decimal              @default(0) @db.Decimal(14, 2)
+  serviceCharge          Decimal              @default(0) @db.Decimal(14, 2)
+  legalFee               Decimal              @default(0) @db.Decimal(14, 2)
+  availableFrom          DateTime
+  minimumLeaseTerm       Int                  @default(12) // Months
+  maximumOccupants       Int?
+  petsAllowed            Boolean              @default(false)
+  smokingAllowed         Boolean              @default(false)
+  viewCount              Int                  @default(0)
+  publishedAt            DateTime?
+  takenAt                DateTime?
+  expiresAt              DateTime? // End of a paid sale-listing period; rentals don't expire
+  promotedUntil          DateTime? // Featured until this time (latest active promotion)
+  moderationFlags        String[]             @default([]) // Automatic checks that matched, e.g. SCAM_PHRASE
+  authorityConfirmedAt   DateTime? // Lister confirmed they own the property or may market it
+  // Tenant screening requirements
+  requiresEmployment     Boolean              @default(false)
+  requiresGuarantor      Boolean              @default(false)
+  additionalRequirements String?
+  inquiries              Inquiry[]
+  tenancyAgreements      TenancyAgreement[]
+  payments               Payment[]
+  reviews                Review[]
+  savedBy                SavedListing[]
+  promotions             Promotion[]
+  reports                ListingReport[]
+  marketplacePayments    MarketplacePayment[]
+  createdAt              DateTime             @default(now())
+  updatedAt              DateTime             @updatedAt
 
-    @@index([status])
-    @@index([annualRent])
-    @@index([landlordId])
-    @@index([propertyId])
-    @@index([availableFrom])
-    @@map("listings")
+  @@index([status])
+  @@index([status, dealType, price])
+  @@index([promotedUntil])
+  @@index([expiresAt])
+  @@index([annualRent])
+  @@index([landlordId])
+  @@index([propertyId])
+  @@index([availableFrom])
+  @@map("listings")
 }
 
 // ─────────────────────────────────────────────
@@ -382,50 +517,50 @@ model Listing {
 // ─────────────────────────────────────────────
 
 model Inquiry {
-    id                String             @id @default(cuid())
-    listingId         String
-    listing           Listing            @relation(fields: [listingId], references: [id], onDelete: Restrict, map: "fk_inquiry_listing")
-    tenantId          String
-    tenant            User               @relation("TenantInquiries", fields: [tenantId], references: [id], onDelete: Restrict, map: "fk_inquiry_tenant")
-    landlordId        String
-    landlord          User               @relation("LandlordInquiries", fields: [landlordId], references: [id], onDelete: Restrict, map: "fk_inquiry_landlord")
-    status            InquiryStatus      @default(OPEN)
-    initialMessage    String // Tenant's first message
-    offerMadeAt       DateTime?
-    offerExpiresAt    DateTime? // Offer lapses if not accepted by then
-    offerNote         String?
-    acceptedAt        DateTime?
-    paymentDueAt      DateTime? // Accepted offer lapses if unpaid by then
-    closedAt          DateTime?
-    closedReason      String?
-    payments          Payment[]
-    messages          Message[]
-    inspectionBooking InspectionBooking?
-    createdAt         DateTime           @default(now())
-    updatedAt         DateTime           @updatedAt
+  id                String             @id @default(cuid())
+  listingId         String
+  listing           Listing            @relation(fields: [listingId], references: [id], onDelete: Restrict, map: "fk_inquiry_listing")
+  tenantId          String
+  tenant            User               @relation("TenantInquiries", fields: [tenantId], references: [id], onDelete: Restrict, map: "fk_inquiry_tenant")
+  landlordId        String
+  landlord          User               @relation("LandlordInquiries", fields: [landlordId], references: [id], onDelete: Restrict, map: "fk_inquiry_landlord")
+  status            InquiryStatus      @default(OPEN)
+  initialMessage    String // Tenant's first message
+  offerMadeAt       DateTime?
+  offerExpiresAt    DateTime? // Offer lapses if not accepted by then
+  offerNote         String?
+  acceptedAt        DateTime?
+  paymentDueAt      DateTime? // Accepted offer lapses if unpaid by then
+  closedAt          DateTime?
+  closedReason      String?
+  payments          Payment[]
+  messages          Message[]
+  inspectionBooking InspectionBooking?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
 
-    @@unique([listingId, tenantId], map: "uq_inquiry_listing_tenant")
-    @@index([listingId])
-    @@index([tenantId])
-    @@index([landlordId])
-    @@index([status])
-    @@map("inquiries")
+  @@unique([listingId, tenantId], map: "uq_inquiry_listing_tenant")
+  @@index([listingId])
+  @@index([tenantId])
+  @@index([landlordId])
+  @@index([status])
+  @@map("inquiries")
 }
 
 model Message {
-    id        String   @id @default(cuid())
-    inquiryId String
-    inquiry   Inquiry  @relation(fields: [inquiryId], references: [id], onDelete: Cascade, map: "fk_message_inquiry")
-    senderId  String
-    sender    User     @relation(fields: [senderId], references: [id], onDelete: Restrict, map: "fk_message_sender")
-    body      String
-    readAt    DateTime?
-    createdAt DateTime @default(now())
-    updatedAt DateTime @updatedAt
+  id        String    @id @default(cuid())
+  inquiryId String
+  inquiry   Inquiry   @relation(fields: [inquiryId], references: [id], onDelete: Cascade, map: "fk_message_inquiry")
+  senderId  String
+  sender    User      @relation(fields: [senderId], references: [id], onDelete: Restrict, map: "fk_message_sender")
+  body      String
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
 
-    @@index([inquiryId, createdAt])
-    @@index([senderId])
-    @@map("messages")
+  @@index([inquiryId, createdAt])
+  @@index([senderId])
+  @@map("messages")
 }
 
 // ─────────────────────────────────────────────
@@ -433,20 +568,20 @@ model Message {
 // ─────────────────────────────────────────────
 
 model InspectionBooking {
-    id                 String   @id @default(cuid())
-    inquiryId          String   @unique
-    inquiry            Inquiry  @relation(fields: [inquiryId], references: [id], onDelete: Cascade, map: "fk_inspection_inquiry")
-    scheduledAt        DateTime
-    notes              String?
-    proposedById       String?
-    isConfirmed        Boolean  @default(false)
-    isCompleted        Boolean  @default(false)
-    cancellationReason String?
-    createdAt          DateTime @default(now())
-    updatedAt          DateTime @updatedAt
+  id                 String   @id @default(cuid())
+  inquiryId          String   @unique
+  inquiry            Inquiry  @relation(fields: [inquiryId], references: [id], onDelete: Cascade, map: "fk_inspection_inquiry")
+  scheduledAt        DateTime
+  notes              String?
+  proposedById       String?
+  isConfirmed        Boolean  @default(false)
+  isCompleted        Boolean  @default(false)
+  cancellationReason String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 
-    @@index([scheduledAt])
-    @@map("inspection_bookings")
+  @@index([scheduledAt])
+  @@map("inspection_bookings")
 }
 
 // ─────────────────────────────────────────────
@@ -454,36 +589,36 @@ model InspectionBooking {
 // ─────────────────────────────────────────────
 
 model TenancyAgreement {
-    id                  String    @id @default(cuid())
-    listingId           String
-    listing             Listing   @relation(fields: [listingId], references: [id], onDelete: Restrict, map: "fk_tenancy_listing")
-    tenantId            String
-    tenant              User      @relation("TenantTenancies", fields: [tenantId], references: [id], onDelete: Restrict, map: "fk_tenancy_tenant")
-    landlordId          String
-    landlord            User      @relation("LandlordTenancies", fields: [landlordId], references: [id], onDelete: Restrict, map: "fk_tenancy_landlord")
-    agreementText       String // Full legal text of the tenancy agreement
-    documentUrl         String? // Cloudinary URL of signed PDF
-    tenantSignedAt      DateTime?
-    landlordSignedAt    DateTime?
-    tenancyStartDate    DateTime?
-    tenancyEndDate      DateTime?
-    handoverConfirmedAt DateTime? // When escrow release was triggered (tenant confirmation or auto)
-    isHandoverConfirmed Boolean   @default(false)
-    handoverMarkedAt    DateTime? // Landlord says the keys were handed over
-    moveInConfirmedAt   DateTime? // Tenant confirms they have the keys
-    autoReleaseAt       DateTime? // Escrow releases automatically after this unless disputed
-    releaseMethod       String? // TENANT_CONFIRMED | AUTO | ADMIN
-    cancelledAt         DateTime?
-    cancellationReason  String?
-    payments            Payment[]
-    createdAt           DateTime  @default(now())
-    updatedAt           DateTime  @updatedAt
+  id                  String    @id @default(cuid())
+  listingId           String
+  listing             Listing   @relation(fields: [listingId], references: [id], onDelete: Restrict, map: "fk_tenancy_listing")
+  tenantId            String
+  tenant              User      @relation("TenantTenancies", fields: [tenantId], references: [id], onDelete: Restrict, map: "fk_tenancy_tenant")
+  landlordId          String
+  landlord            User      @relation("LandlordTenancies", fields: [landlordId], references: [id], onDelete: Restrict, map: "fk_tenancy_landlord")
+  agreementText       String // Full legal text of the tenancy agreement
+  documentUrl         String? // Cloudinary URL of signed PDF
+  tenantSignedAt      DateTime?
+  landlordSignedAt    DateTime?
+  tenancyStartDate    DateTime?
+  tenancyEndDate      DateTime?
+  handoverConfirmedAt DateTime? // When escrow release was triggered (tenant confirmation or auto)
+  isHandoverConfirmed Boolean   @default(false)
+  handoverMarkedAt    DateTime? // Landlord says the keys were handed over
+  moveInConfirmedAt   DateTime? // Tenant confirms they have the keys
+  autoReleaseAt       DateTime? // Escrow releases automatically after this unless disputed
+  releaseMethod       String? // TENANT_CONFIRMED | AUTO | ADMIN
+  cancelledAt         DateTime?
+  cancellationReason  String?
+  payments            Payment[]
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
-    @@index([tenantId])
-    @@index([landlordId])
-    @@index([listingId])
-    @@unique([listingId, tenantId], map: "uq_tenancy_listing_tenant")
-    @@map("tenancy_agreements")
+  @@unique([listingId, tenantId], map: "uq_tenancy_listing_tenant")
+  @@index([tenantId])
+  @@index([landlordId])
+  @@index([listingId])
+  @@map("tenancy_agreements")
 }
 
 // ─────────────────────────────────────────────
@@ -491,67 +626,67 @@ model TenancyAgreement {
 // ─────────────────────────────────────────────
 
 model Payment {
-    id                  String            @id @default(cuid())
-    listingId           String
-    listing             Listing           @relation(fields: [listingId], references: [id], onDelete: Restrict, map: "fk_payment_listing")
-    tenantId            String
-    tenant              User              @relation(fields: [tenantId], references: [id], onDelete: Restrict, map: "fk_payment_tenant")
-    tenancyAgreementId  String?
-    inquiryId           String?
-    inquiry             Inquiry?          @relation(fields: [inquiryId], references: [id], onDelete: SetNull, map: "fk_payment_inquiry")
-    tenancyAgreement    TenancyAgreement? @relation(fields: [tenancyAgreementId], references: [id], map: "fk_payment_tenancy")
-    status              PaymentStatus     @default(PENDING)
-    annualRent          Decimal           @db.Decimal(14, 2)
-    cautionFee          Decimal           @db.Decimal(14, 2)
-    serviceCharge       Decimal           @default(0) @db.Decimal(14, 2)
-    legalFee            Decimal           @default(0) @db.Decimal(14, 2)
-    platformFee         Decimal           @db.Decimal(14, 2)
-    agentFeeSaved       Decimal           @db.Decimal(14, 2)
-    totalAmount         Decimal           @db.Decimal(14, 2)
-    currency            String            @default("NGN")
-    paystackReference   String?           @unique // Paystack transaction reference
-    paystackAccessCode  String? // Used to initialise the Paystack payment modal
-    paystackWebhookData Json? // Raw webhook payload stored for audit
-    escrowReleasedAt    DateTime?
-    paystackTransferCode String?          @unique
-    transferReference    String?          @unique
-    refundedAt          DateTime?
-    refundReason        String?
-    refundAmount        Decimal?          @db.Decimal(14, 2)
-    releaseAttempts     Int               @default(0)
-    releaseError        String?
-    receipt             Receipt?
-    disputes            PaymentDispute[]
-    createdAt           DateTime          @default(now())
-    updatedAt           DateTime          @updatedAt
+  id                   String            @id @default(cuid())
+  listingId            String
+  listing              Listing           @relation(fields: [listingId], references: [id], onDelete: Restrict, map: "fk_payment_listing")
+  tenantId             String
+  tenant               User              @relation(fields: [tenantId], references: [id], onDelete: Restrict, map: "fk_payment_tenant")
+  tenancyAgreementId   String?
+  inquiryId            String?
+  inquiry              Inquiry?          @relation(fields: [inquiryId], references: [id], onDelete: SetNull, map: "fk_payment_inquiry")
+  tenancyAgreement     TenancyAgreement? @relation(fields: [tenancyAgreementId], references: [id], map: "fk_payment_tenancy")
+  status               PaymentStatus     @default(PENDING)
+  annualRent           Decimal           @db.Decimal(14, 2)
+  cautionFee           Decimal           @db.Decimal(14, 2)
+  serviceCharge        Decimal           @default(0) @db.Decimal(14, 2)
+  legalFee             Decimal           @default(0) @db.Decimal(14, 2)
+  platformFee          Decimal           @db.Decimal(14, 2)
+  agentFeeSaved        Decimal           @db.Decimal(14, 2)
+  totalAmount          Decimal           @db.Decimal(14, 2)
+  currency             String            @default("NGN")
+  paystackReference    String?           @unique // Paystack transaction reference
+  paystackAccessCode   String? // Used to initialise the Paystack payment modal
+  paystackWebhookData  Json? // Raw webhook payload stored for audit
+  escrowReleasedAt     DateTime?
+  paystackTransferCode String?           @unique
+  transferReference    String?           @unique
+  refundedAt           DateTime?
+  refundReason         String?
+  refundAmount         Decimal?          @db.Decimal(14, 2)
+  releaseAttempts      Int               @default(0)
+  releaseError         String?
+  receipt              Receipt?
+  disputes             PaymentDispute[]
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
 
-    @@index([tenantId])
-    @@index([listingId])
-    @@index([status])
-    @@index([paystackReference])
-    @@index([inquiryId])
-    @@map("payments")
+  @@index([tenantId])
+  @@index([listingId])
+  @@index([status])
+  @@index([paystackReference])
+  @@index([inquiryId])
+  @@map("payments")
 }
 
 model PaymentDispute {
-    id           String        @id @default(cuid())
-    paymentId    String
-    payment      Payment       @relation(fields: [paymentId], references: [id], onDelete: Restrict, map: "fk_dispute_payment")
-    openedById   String
-    openedBy     User          @relation("DisputeOpenedBy", fields: [openedById], references: [id], onDelete: Restrict)
-    reason       String
-    status       DisputeStatus @default(OPEN)
-    resolution   String?
-    outcome      String? // REFUND_TENANT | RELEASE_TO_LANDLORD | NO_ACTION
-    resolvedById String?
-    resolvedBy   User?         @relation("DisputeResolvedBy", fields: [resolvedById], references: [id], onDelete: SetNull)
-    resolvedAt   DateTime?
-    createdAt    DateTime      @default(now())
-    updatedAt    DateTime      @updatedAt
+  id           String        @id @default(cuid())
+  paymentId    String
+  payment      Payment       @relation(fields: [paymentId], references: [id], onDelete: Restrict, map: "fk_dispute_payment")
+  openedById   String
+  openedBy     User          @relation("DisputeOpenedBy", fields: [openedById], references: [id], onDelete: Restrict)
+  reason       String
+  status       DisputeStatus @default(OPEN)
+  resolution   String?
+  outcome      String? // REFUND_TENANT | RELEASE_TO_LANDLORD | NO_ACTION
+  resolvedById String?
+  resolvedBy   User?         @relation("DisputeResolvedBy", fields: [resolvedById], references: [id], onDelete: SetNull)
+  resolvedAt   DateTime?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
 
-    @@index([paymentId])
-    @@index([status])
-    @@map("payment_disputes")
+  @@index([paymentId])
+  @@index([status])
+  @@map("payment_disputes")
 }
 
 // ─────────────────────────────────────────────
@@ -559,16 +694,16 @@ model PaymentDispute {
 // ─────────────────────────────────────────────
 
 model Receipt {
-    id            String   @id @default(cuid())
-    paymentId     String   @unique
-    payment       Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade, map: "fk_receipt_payment")
-    receiptNumber String   @unique // LTR-2024-000001 format
-    documentUrl   String? // Cloudinary URL of PDF receipt
-    issuedAt      DateTime @default(now())
-    createdAt     DateTime @default(now())
-    updatedAt     DateTime @updatedAt
+  id            String   @id @default(cuid())
+  paymentId     String   @unique
+  payment       Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade, map: "fk_receipt_payment")
+  receiptNumber String   @unique // LTR-2024-000001 format
+  documentUrl   String? // Cloudinary URL of PDF receipt
+  issuedAt      DateTime @default(now())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
-    @@map("receipts")
+  @@map("receipts")
 }
 
 // ─────────────────────────────────────────────
@@ -576,22 +711,22 @@ model Receipt {
 // ─────────────────────────────────────────────
 
 model MaintenanceRequest {
-    id              String            @id @default(cuid())
-    tenantId        String
-    tenant          User              @relation(fields: [tenantId], references: [id], onDelete: Restrict, map: "fk_maintenance_tenant")
-    propertyAddress String
-    category        String // e.g. "Plumbing", "Electrical", "Structural"
-    description     String
-    photoUrls       String[] // Cloudinary URLs of issue photos
-    status          MaintenanceStatus @default(OPEN)
-    landlordNotes   String?
-    resolvedAt      DateTime?
-    createdAt       DateTime          @default(now())
-    updatedAt       DateTime          @updatedAt
+  id              String            @id @default(cuid())
+  tenantId        String
+  tenant          User              @relation(fields: [tenantId], references: [id], onDelete: Restrict, map: "fk_maintenance_tenant")
+  propertyAddress String
+  category        String // e.g. "Plumbing", "Electrical", "Structural"
+  description     String
+  photoUrls       String[] // Cloudinary URLs of issue photos
+  status          MaintenanceStatus @default(OPEN)
+  landlordNotes   String?
+  resolvedAt      DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
 
-    @@index([tenantId])
-    @@index([status])
-    @@map("maintenance_requests")
+  @@index([tenantId])
+  @@index([status])
+  @@map("maintenance_requests")
 }
 
 // ─────────────────────────────────────────────
@@ -599,25 +734,25 @@ model MaintenanceRequest {
 // ─────────────────────────────────────────────
 
 model Review {
-    id         String   @id @default(cuid())
-    listingId  String?
-    listing    Listing? @relation(fields: [listingId], references: [id], onDelete: SetNull, map: "fk_review_listing")
-    reviewerId String
-    reviewer   User     @relation("ReviewsGiven", fields: [reviewerId], references: [id], onDelete: Restrict, map: "fk_review_reviewer")
-    revieweeId String
-    reviewee   User     @relation("ReviewsReceived", fields: [revieweeId], references: [id], onDelete: Restrict, map: "fk_review_reviewee")
-    rating     Int // 1–5 stars
-    title      String
-    body       String
-    isVerified Boolean  @default(false) // True only if reviewer completed a tenancy
-    createdAt  DateTime @default(now())
-    updatedAt  DateTime @updatedAt
+  id         String   @id @default(cuid())
+  listingId  String?
+  listing    Listing? @relation(fields: [listingId], references: [id], onDelete: SetNull, map: "fk_review_listing")
+  reviewerId String
+  reviewer   User     @relation("ReviewsGiven", fields: [reviewerId], references: [id], onDelete: Restrict, map: "fk_review_reviewer")
+  revieweeId String
+  reviewee   User     @relation("ReviewsReceived", fields: [revieweeId], references: [id], onDelete: Restrict, map: "fk_review_reviewee")
+  rating     Int // 1–5 stars
+  title      String
+  body       String
+  isVerified Boolean  @default(false) // True only if reviewer completed a tenancy
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
-    @@index([listingId])
-    @@index([revieweeId])
-    @@index([reviewerId])
-    @@unique([reviewerId, revieweeId, listingId], map: "uq_review_parties_listing")
-    @@map("reviews")
+  @@unique([reviewerId, revieweeId, listingId], map: "uq_review_parties_listing")
+  @@index([listingId])
+  @@index([revieweeId])
+  @@index([reviewerId])
+  @@map("reviews")
 }
 
 // ─────────────────────────────────────────────
@@ -625,17 +760,17 @@ model Review {
 // ─────────────────────────────────────────────
 
 model SavedListing {
-    id        String   @id @default(cuid())
-    userId    String
-    user      User     @relation(fields: [userId], references: [id], onDelete: Cascade, map: "fk_saved_user")
-    listingId String
-    listing   Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade, map: "fk_saved_listing")
-    createdAt DateTime @default(now())
-    updatedAt DateTime @updatedAt
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade, map: "fk_saved_user")
+  listingId String
+  listing   Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade, map: "fk_saved_listing")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-    @@unique([userId, listingId], map: "uq_saved_user_listing")
-    @@index([userId])
-    @@map("saved_listings")
+  @@unique([userId, listingId], map: "uq_saved_user_listing")
+  @@index([userId])
+  @@map("saved_listings")
 }
 
 // ─────────────────────────────────────────────
@@ -643,22 +778,22 @@ model SavedListing {
 // ─────────────────────────────────────────────
 
 model Notification {
-    id        String           @id @default(cuid())
-    userId    String
-    user      User             @relation(fields: [userId], references: [id], onDelete: Cascade, map: "fk_notification_user")
-    type      NotificationType
-    title     String
-    body      String
-    data      Json? // Extra context: { listingId, inquiryId, paymentId, etc. }
-    isRead    Boolean          @default(false)
-    readAt    DateTime?
-    createdAt DateTime         @default(now())
-    updatedAt DateTime         @updatedAt
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade, map: "fk_notification_user")
+  type      NotificationType
+  title     String
+  body      String
+  data      Json? // Extra context: { listingId, inquiryId, paymentId, etc. }
+  isRead    Boolean          @default(false)
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
 
-    @@index([userId])
-    @@index([isRead])
-    @@index([createdAt])
-    @@map("notifications")
+  @@index([userId])
+  @@index([isRead])
+  @@index([createdAt])
+  @@map("notifications")
 }
 
 // ─────────────────────────────────────────────
@@ -666,24 +801,24 @@ model Notification {
 // ─────────────────────────────────────────────
 
 model VerificationDocument {
-    id              String             @id @default(cuid())
-    userId          String
-    user            User               @relation(fields: [userId], references: [id], onDelete: Cascade, map: "fk_verification_user")
-    documentType    String // "NIN", "BVN", "PASSPORT", "DRIVERS_LICENSE", "CAC_CERT", etc.
-    documentNumber  String? // The ID number on the document
-    documentUrl     String // Cloudinary URL of the uploaded document image/PDF
-    publicId        String // Cloudinary public_id for deletion
-    status          VerificationStatus @default(PENDING_REVIEW)
-    reviewedAt      DateTime?
-    reviewedBy      String? // Admin user ID who reviewed
-    reviewer        User?              @relation("VerificationReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
-    rejectionReason String?
-    createdAt       DateTime           @default(now())
-    updatedAt       DateTime           @updatedAt
+  id              String             @id @default(cuid())
+  userId          String
+  user            User               @relation(fields: [userId], references: [id], onDelete: Cascade, map: "fk_verification_user")
+  documentType    String // "NIN", "BVN", "PASSPORT", "DRIVERS_LICENSE", "CAC_CERT", etc.
+  documentNumber  String? // The ID number on the document
+  documentUrl     String // Cloudinary URL of the uploaded document image/PDF
+  publicId        String // Cloudinary public_id for deletion
+  status          VerificationStatus @default(PENDING_REVIEW)
+  reviewedAt      DateTime?
+  reviewedBy      String? // Admin user ID who reviewed
+  reviewer        User?              @relation("VerificationReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+  rejectionReason String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
 
-    @@index([userId])
-    @@index([status])
-    @@map("verification_documents")
+  @@index([userId])
+  @@index([status])
+  @@map("verification_documents")
 }
 
 // ─────────────────────────────────────────────
@@ -692,20 +827,20 @@ model VerificationDocument {
 // ─────────────────────────────────────────────
 
 model AdminAction {
-    id         String   @id @default(cuid())
-    adminId    String
-    admin      User     @relation(fields: [adminId], references: [id], onDelete: Restrict, map: "fk_admin_action_admin")
-    action     String // e.g. VERIFICATION_APPROVED, LISTING_SUSPENDED, DISPUTE_RESOLVED
-    targetType String // USER | LISTING | PAYMENT | DISPUTE | VERIFICATION
-    targetId   String
-    reason     String?
-    metadata   Json?
-    createdAt  DateTime @default(now())
+  id         String   @id @default(cuid())
+  adminId    String
+  admin      User     @relation(fields: [adminId], references: [id], onDelete: Restrict, map: "fk_admin_action_admin")
+  action     String // e.g. VERIFICATION_APPROVED, LISTING_SUSPENDED, DISPUTE_RESOLVED
+  targetType String // USER | LISTING | PAYMENT | DISPUTE | VERIFICATION
+  targetId   String
+  reason     String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
 
-    @@index([adminId])
-    @@index([targetType, targetId])
-    @@index([createdAt])
-    @@map("admin_actions")
+  @@index([adminId])
+  @@index([targetType, targetId])
+  @@index([createdAt])
+  @@map("admin_actions")
 }
 
 // ─────────────────────────────────────────────
@@ -714,9 +849,127 @@ model AdminAction {
 
 // Takes the place of Redis in the demo. Unused when the API runs normally.
 model KeyValueEntry {
-    key       String    @id
-    value     String
-    expiresAt DateTime?
+  key       String    @id
+  value     String
+  expiresAt DateTime?
 
-    @@index([expiresAt])
+  @@index([expiresAt])
+}
+
+// ─────────────────────────────────────────────
+// MARKETPLACE (Stage B)
+// ─────────────────────────────────────────────
+
+model LandDetails {
+  id            String       @id @default(cuid())
+  propertyId    String       @unique
+  property      Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade, map: "fk_land_details_property")
+  landUse       LandUse
+  plots         Decimal?     @db.Decimal(8, 2) // Size in local plots, as advertised; Property.sizeInSqm is the measured area
+  terrain       LandTerrain?
+  isFenced      Boolean      @default(false)
+  hasRoadAccess Boolean      @default(false)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([landUse])
+  @@map("land_details")
+}
+
+/// Payments for marketplace services (fees, promotions, later plans and reports).
+/// Rent stays in the Payment model with its escrow rules.
+model MarketplacePayment {
+  id                 String                   @id @default(cuid())
+  userId             String
+  user               User                     @relation(fields: [userId], references: [id], onDelete: Restrict, map: "fk_marketplace_payment_user")
+  purpose            PaymentPurpose
+  status             MarketplacePaymentStatus @default(PENDING)
+  amount             Decimal                  @db.Decimal(14, 2) // Naira
+  currency           String                   @default("NGN")
+  description        String
+  listingId          String?
+  listing            Listing?                 @relation(fields: [listingId], references: [id], onDelete: SetNull, map: "fk_marketplace_payment_listing")
+  reference          String                   @unique // Sent to Paystack as the transaction reference
+  paystackAccessCode String?
+  paystackData       Json? // Raw Paystack payload for audit
+  metadata           Json? // Purpose details, e.g. the promotion plan
+  paidAt             DateTime?
+  refundedAt         DateTime?
+  promotion          Promotion?
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
+
+  @@index([userId])
+  @@index([listingId])
+  @@index([purpose, status])
+  @@map("marketplace_payments")
+}
+
+model Promotion {
+  id            String              @id @default(cuid())
+  listingId     String
+  listing       Listing             @relation(fields: [listingId], references: [id], onDelete: Cascade, map: "fk_promotion_listing")
+  purchasedById String
+  purchasedBy   User                @relation(fields: [purchasedById], references: [id], onDelete: Restrict, map: "fk_promotion_user")
+  plan          PromotionPlan
+  status        PromotionStatus     @default(PENDING_PAYMENT)
+  startsAt      DateTime?
+  endsAt        DateTime?
+  paymentId     String?             @unique
+  payment       MarketplacePayment? @relation(fields: [paymentId], references: [id], onDelete: SetNull, map: "fk_promotion_payment")
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  @@index([listingId])
+  @@index([status, endsAt])
+  @@map("promotions")
+}
+
+model ListingReport {
+  id           String       @id @default(cuid())
+  listingId    String
+  listing      Listing      @relation(fields: [listingId], references: [id], onDelete: Cascade, map: "fk_report_listing")
+  reporterId   String
+  reporter     User         @relation("ListingReporter", fields: [reporterId], references: [id], onDelete: Restrict, map: "fk_report_reporter")
+  reason       ReportReason
+  details      String?
+  status       ReportStatus @default(OPEN)
+  resolution   String?
+  resolvedById String?
+  resolvedBy   User?        @relation("ListingReportResolver", fields: [resolvedById], references: [id], onDelete: SetNull, map: "fk_report_resolver")
+  resolvedAt   DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  // One open report per person per listing: enforced in reports.service, not by an index.
+  @@index([listingId])
+  @@index([status])
+  @@map("listing_reports")
+}
+
+/// One check on a user or a property, by Lettr staff now and by partners later
+/// (surveyors, lawyers, identity providers). Exactly one subject is set.
+model VerificationCheck {
+  id            String                  @id @default(cuid())
+  kind          VerificationKind
+  status        VerificationCheckStatus @default(REQUESTED)
+  userId        String?
+  user          User?                   @relation("VerificationCheckSubject", fields: [userId], references: [id], onDelete: Cascade, map: "fk_check_user")
+  propertyId    String?
+  property      Property?               @relation(fields: [propertyId], references: [id], onDelete: Cascade, map: "fk_check_property")
+  provider      String                  @default("LETTR") // Later: the partner firm or identity provider
+  summary       String? // Public one-line result, e.g. "C of O sighted and matches the seller's name"
+  findings      Json? // Private detail for admins and partners
+  reportUrl     String? // Later: the partner's report
+  performedById String?
+  performedBy   User?                   @relation("VerificationCheckPerformer", fields: [performedById], references: [id], onDelete: SetNull, map: "fk_check_performer")
+  completedAt   DateTime?
+  expiresAt     DateTime?
+  createdAt     DateTime                @default(now())
+  updatedAt     DateTime                @updatedAt
+
+  @@index([propertyId])
+  @@index([userId])
+  @@index([kind, status])
+  @@map("verification_checks")
 }

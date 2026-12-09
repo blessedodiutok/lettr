@@ -14,7 +14,12 @@ export default function AdminOverviewPage() {
     { label: "Verifications to review", value: data.pendingVerifications, href: "/admin/verifications" },
     { label: "Open disputes", value: data.openDisputes, href: "/admin/disputes" },
     { label: "Payout problems", value: data.payoutIssues, href: "/admin/payments?status=ISSUES" },
+    { label: "Sale listings held for review", value: data.marketplace?.heldForReview ?? 0, href: "/admin/listings" },
+    { label: "Open listing reports", value: data.marketplace?.openReports ?? 0, href: "/admin/reports" },
+    { label: "Checks in progress", value: data.marketplace?.openChecks ?? 0, href: "/admin/checks" },
   ];
+  const revenue = Object.entries(data.marketplace?.revenue ?? {});
+  const PURPOSE: Record<string, string> = { LISTING_FEE: "Listing fees", PROMOTION: "Promotions" };
 
   return (
     <>
@@ -43,6 +48,34 @@ export default function AdminOverviewPage() {
               <dt className="text-muted">Platform fees earned</dt>
               <dd className="tnum font-semibold">{formatCurrency(data.released.platformFees)}</dd>
             </div>
+          </dl>
+        </Card>
+        <Card>
+          <h2 className="font-semibold text-ink">Marketplace</h2>
+          <dl className="mt-3 grid gap-2 text-sm">
+            <div className="flex justify-between">
+              <dt className="text-muted">Live rentals</dt>
+              <dd className="tnum font-semibold">{data.marketplace?.liveByDealType.RENT ?? 0}</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt className="text-muted">Live sales (homes and land)</dt>
+              <dd className="tnum font-semibold">{data.marketplace?.liveByDealType.SALE ?? 0}</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt className="text-muted">Featured now</dt>
+              <dd className="tnum font-semibold">{data.marketplace?.featuredNow ?? 0}</dd>
+            </div>
+            {revenue.map(([purpose, row]) => (
+              <div key={purpose} className="flex justify-between">
+                <dt className="text-muted">
+                  {PURPOSE[purpose] ?? purpose} ({row.count})
+                </dt>
+                <dd className="tnum font-semibold">{formatCurrency(row.total)}</dd>
+              </div>
+            ))}
+            <Link href="/admin/marketplace" className="text-[13px] font-semibold text-navy hover:underline">
+              Marketplace payments →
+            </Link>
           </dl>
         </Card>
         <Card>

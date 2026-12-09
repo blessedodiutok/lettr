@@ -12,7 +12,9 @@ import { Logo } from "./brand";
 import { NotificationBell, UserMenu } from "./UserMenu";
 
 const LINKS = [
-  { href: "/listings", label: "Rent a home" },
+  { href: "/listings", label: "Rent" },
+  { href: "/listings?dealType=SALE&category=homes", label: "Buy" },
+  { href: "/listings?dealType=SALE&category=land", label: "Land" },
   { href: "/for-landlords", label: "List your property" },
   { href: "/how-it-works", label: "How escrow works" },
   { href: "/help", label: "Help" },

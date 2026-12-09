@@ -1,6 +1,6 @@
 "use client";
 
-import { formatAppointment, formatCurrency, formatRelativeDate } from "@lettr/utils";
+import { formatAppointment, formatListingPrice, formatRelativeDate } from "@lettr/utils";
 import { Heart, Search } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -97,7 +97,7 @@ export default function TenantHomePage() {
               <p className="eyebrow mb-1">Your next home</p>
               <h2 className="text-lg font-semibold text-ink">{focus.listing.property.title}</h2>
               <p className="text-sm text-muted">
-                {focus.listing.property.neighbourhood} · {formatCurrency(focus.listing.annualRent)} a year
+                {focus.listing.property.neighbourhood} · {formatListingPrice(focus.listing)}
               </p>
             </div>
             <StatusPill kind="inquiry" status={focus.status} />
@@ -195,7 +195,7 @@ export default function TenantHomePage() {
                     </div>
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-ink">{listing.property.title}</p>
-                      <p className="tnum text-[13px] text-muted">{formatCurrency(listing.annualRent)}/yr</p>
+                      <p className="tnum text-[13px] text-muted">{formatListingPrice(listing)}</p>
                     </div>
                   </Link>
                 </li>

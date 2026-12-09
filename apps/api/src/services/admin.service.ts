@@ -1,7 +1,8 @@
 // Admin console: verification, moderation, disputes, payments and the audit log.
 // Every change an admin makes is written to admin_actions.
 
-import type { DisputeStatus, ListingStatus, Prisma } from "@prisma/client";
+import { MARKETPLACE_RULES } from "@lettr/utils";
+import type { DealType, DisputeStatus, ListingStatus, MarketplacePaymentStatus, Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
 import { revokeAllSessions } from "../lib/sessions.js";
 import { privateFileAccess } from "../lib/storage.js";
@@ -15,6 +16,10 @@ interface ListQuery {
   status?: string;
   page: number;
   limit: number;
+  /** Listings only. */
+  dealType?: DealType;
+  /** Listings only: those an automatic check flagged. */
+  flagged?: boolean;
 }
 
 const page = (query: ListQuery) => ({ skip: (query.page - 1) * query.limit, take: query.limit });
@@ -38,7 +43,7 @@ function audit(
 // ── Overview ──────────────────────────────────────────────────────────────
 
 export async function getOverview() {
-  const [users, listings, verifications, disputes, escrow, payoutIssues, released] = await Promise.all([
+  const [users, listings, verifications, disputes, escrow, payoutIssues, released, byDeal, openReports, revenue, featured, openChecks] = await Promise.all([
     prisma.user.groupBy({ by: ["role"], _count: { _all: true } }),
     prisma.listing.groupBy({ by: ["status"], _count: { _all: true } }),
     prisma.verificationDocument.count({ where: { status: "PENDING_REVIEW" } }),
@@ -46,6 +51,11 @@ export async function getOverview() {
     prisma.payment.aggregate({ where: { status: "IN_ESCROW" }, _sum: { totalAmount: true }, _count: { _all: true } }),
     prisma.payment.count({ where: { releaseError: { not: null } } }),
     prisma.payment.aggregate({ where: { status: "RELEASED" }, _sum: { totalAmount: true, platformFee: true }, _count: { _all: true } }),
+    prisma.listing.groupBy({ by: ["dealType"], where: { status: "ACTIVE" }, _count: { _all: true } }),
+    prisma.listingReport.count({ where: { status: "OPEN" } }),
+    prisma.marketplacePayment.groupBy({ by: ["purpose"], where: { status: "SUCCEEDED" }, _sum: { amount: true }, _count: { _all: true } }),
+    prisma.listing.count({ where: { status: "ACTIVE", promotedUntil: { gt: new Date() } } }),
+    prisma.verificationCheck.count({ where: { status: { in: ["REQUESTED", "IN_PROGRESS"] } } }),
   ]);
   return {
     users: Object.fromEntries(users.map((row) => [row.role, row._count._all])),
@@ -58,6 +68,14 @@ export async function getOverview() {
       count: released._count._all,
       total: released._sum.totalAmount?.toNumber() ?? 0,
       platformFees: released._sum.platformFee?.toNumber() ?? 0,
+    },
+    marketplace: {
+      liveByDealType: Object.fromEntries(byDeal.map((row) => [row.dealType, row._count._all])),
+      heldForReview: listings.find((row) => row.status === "PENDING_REVIEW")?._count._all ?? 0,
+      openReports,
+      featuredNow: featured,
+      openChecks,
+      revenue: Object.fromEntries(revenue.map((row) => [row.purpose, { count: row._count._all, total: row._sum.amount?.toNumber() ?? 0 }])),
     },
   };
 }
@@ -178,6 +196,8 @@ export async function moderateUser(id: string, adminId: string, isActive: boolea
 export async function listListings(query: ListQuery) {
   const where: Prisma.ListingWhereInput = {
     ...(query.status && { status: query.status as ListingStatus }),
+    ...(query.dealType && { dealType: query.dealType }),
+    ...(query.flagged && { moderationFlags: { isEmpty: false } }),
     ...(query.q && {
       OR: [
         { property: { title: contains(query.q) } },
@@ -192,13 +212,22 @@ export async function listListings(query: ListQuery) {
       select: {
         id: true,
         status: true,
+        dealType: true,
+        price: true,
         annualRent: true,
+        moderationFlags: true,
+        expiresAt: true,
+        promotedUntil: true,
         viewCount: true,
         publishedAt: true,
         createdAt: true,
-        property: { select: { title: true, neighbourhood: true, state: true, photos: { where: { isCover: true }, take: 1, select: { url: true } } } },
-        landlord: { select: { id: true, firstName: true, lastName: true, email: true, landlordProfile: { select: { verificationStatus: true } } } },
-        _count: { select: { inquiries: true } },
+        property: {
+          select: { title: true, neighbourhood: true, state: true, propertyType: true, photos: { where: { isCover: true }, take: 1, select: { url: true } } },
+        },
+        landlord: {
+          select: { id: true, firstName: true, lastName: true, email: true, landlordProfile: { select: { verificationStatus: true, listerType: true } } },
+        },
+        _count: { select: { inquiries: true, reports: { where: { status: "OPEN" } } } },
       },
       orderBy: { createdAt: "desc" },
       ...page(query),
@@ -211,18 +240,34 @@ export async function listListings(query: ListQuery) {
 export async function moderateListing(id: string, adminId: string, status: Extract<ListingStatus, "ACTIVE" | "SUSPENDED" | "ARCHIVED">, reason: string) {
   const listing = await prisma.listing.findUnique({ where: { id }, include: { property: true } });
   if (!listing) throw createError("Listing not found.", 404);
-  if (listing.status === "UNDER_OFFER" || listing.status === "TAKEN") {
+  if (listing.status === "UNDER_OFFER" || (listing.status === "TAKEN" && listing.dealType === "RENT")) {
     throw createError("A tenant is committed to this home. Resolve the payment first.", 409);
   }
+  const now = new Date();
+  const data: Prisma.ListingUpdateInput = { status };
+  if (status === "ACTIVE") {
+    data.publishedAt = listing.publishedAt ?? now;
+    // Time spent waiting for review isn't taken out of a paid sale period.
+    if (listing.dealType === "SALE" && listing.status === "PENDING_REVIEW") {
+      const minimum = new Date(now.getTime() + MARKETPLACE_RULES.saleListingDays * 24 * 60 * 60 * 1000);
+      if (!listing.expiresAt || listing.expiresAt < minimum) data.expiresAt = minimum;
+    }
+  }
+  if (status !== "ACTIVE") data.promotedUntil = null;
   const updated = await prisma.$transaction(async (tx) => {
-    const result = await tx.listing.update({ where: { id }, data: { status }, select: { id: true, status: true } });
+    const result = await tx.listing.update({ where: { id }, data, select: { id: true, status: true } });
     await audit(tx, adminId, `LISTING_${status}`, { type: "LISTING", id }, reason);
     return result;
   });
   await notify({
     userId: listing.landlordId,
     type: "SYSTEM",
-    title: status === "SUSPENDED" ? `${listing.property.title} was suspended` : `${listing.property.title} was updated by Lettr`,
+    title:
+      status === "SUSPENDED"
+        ? `${listing.property.title} was suspended`
+        : status === "ACTIVE" && listing.status === "PENDING_REVIEW"
+          ? `${listing.property.title} is live`
+          : `${listing.property.title} was updated by Lettr`,
     body: reason,
     link: "/landlord/listings",
     email: true,
@@ -335,6 +380,38 @@ export async function listAuditLog(query: ListQuery) {
       ...page(query),
     }),
     prisma.adminAction.count(),
+  ]);
+  return paginated(items, total, query);
+}
+
+// ── Marketplace payments ───────────────────────────────────────────────────
+
+export async function listMarketplacePayments(query: ListQuery) {
+  const where: Prisma.MarketplacePaymentWhereInput = {
+    ...(query.status && { status: query.status as MarketplacePaymentStatus }),
+    ...(query.q && { OR: [{ reference: contains(query.q) }, { user: { email: contains(query.q) } }, { description: contains(query.q) }] }),
+  };
+  const [items, total] = await prisma.$transaction([
+    prisma.marketplacePayment.findMany({
+      where,
+      select: {
+        id: true,
+        purpose: true,
+        status: true,
+        amount: true,
+        description: true,
+        reference: true,
+        listingId: true,
+        paidAt: true,
+        refundedAt: true,
+        createdAt: true,
+        user: { select: { id: true, firstName: true, lastName: true, email: true } },
+        promotion: { select: { plan: true, status: true, endsAt: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      ...page(query),
+    }),
+    prisma.marketplacePayment.count({ where }),
   ]);
   return paginated(items, total, query);
 }

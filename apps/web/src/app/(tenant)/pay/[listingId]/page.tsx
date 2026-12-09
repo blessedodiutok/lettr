@@ -24,6 +24,9 @@ export default function CheckoutPage() {
   if (listing.isError || !listing.data) return <ErrorState message={errorMessage(listing.error, "This home isn't available.")} />;
 
   const home = listing.data;
+  // Only rentals are paid for on Lettr; sales are settled between buyer and seller.
+  if (!home.moveInCost) return <ErrorState message="Only rentals can be paid for on Lettr." />;
+  const cost = home.moveInCost;
   const inquiry = thread.data;
   const paid = inquiry?.payment && ["IN_ESCROW", "RELEASED"].includes(inquiry.payment.status);
 
@@ -73,7 +76,7 @@ export default function CheckoutPage() {
 
       <Card>
         <h2 className="mb-4 font-semibold text-ink">What you&apos;ll pay</h2>
-        <CostBreakdown cost={home.moveInCost} />
+        <CostBreakdown cost={cost} />
       </Card>
 
       <Card className="grid gap-3 text-sm text-ink-2">
@@ -101,7 +104,7 @@ export default function CheckoutPage() {
           })
         }
       >
-        {IS_DEMO ? "Continue to simulated payment" : `Pay ${formatCurrency(home.moveInCost.total)} securely`}
+        {IS_DEMO ? "Continue to simulated payment" : `Pay ${formatCurrency(cost.total)} securely`}
       </Button>
       <p className="-mt-3 text-center text-xs text-muted">{IS_DEMO ? "Simulated checkout. The real one is handled by Paystack." : "Payments processed by Paystack. Lettr never sees your card details."}</p>
     </div>

@@ -417,6 +417,9 @@ importers:
       '@lettr/types':
         specifier: workspace:*
         version: link:../types
+      '@lettr/utils':
+        specifier: workspace:*
+        version: link:../utils
       zod:
         specifier: 4.4.3
         version: 4.4.3
