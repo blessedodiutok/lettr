@@ -1,12 +1,13 @@
 "use client";
 
-import { formatCurrency, formatCurrencyShort, formatPropertyType } from "@lettr/utils";
+import { formatCurrency, formatCurrencyShort } from "@lettr/utils";
 import { Heart, ImageOff } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useToggleSave } from "../../hooks/useListings";
 import { cn } from "../../lib/cn";
+import { isFeatured, isSale, listerTypeLabel, propertyFacts, shortTitleType } from "../../lib/marketplace";
 import type { Listing } from "../../lib/types";
 import { useAuthStore } from "../../stores/authStore";
 import { VerifiedBadge } from "../ui/display";
@@ -20,7 +21,7 @@ export function SaveButton({ listing, className }: { listing: Pick<Listing, "id"
     <button
       type="button"
       aria-pressed={listing.isSaved}
-      aria-label={listing.isSaved ? "Remove from saved homes" : "Save this home"}
+      aria-label={listing.isSaved ? "Remove from saved" : "Save"}
       disabled={toggle.isPending}
       onClick={() => {
         if (status !== "authenticated") {
@@ -44,6 +45,8 @@ export function ListingCard({ listing, priority }: { listing: Listing; priority?
   const cover = property.photos.find((p) => p.isCover) ?? property.photos[0];
   const verified = listing.landlord.landlordProfile?.verificationStatus === "VERIFIED";
   const href = `/listings/${listing.id}`;
+  const sale = isSale(listing);
+  const listerType = listing.landlord.landlordProfile?.listerType;
 
   return (
     <article className="group relative flex flex-col overflow-hidden rounded-card border border-line bg-surface shadow-1 transition-shadow hover:shadow-2">
@@ -67,6 +70,9 @@ export function ListingCard({ listing, priority }: { listing: Listing; priority?
             <VerifiedBadge compact className="text-[12px] text-[#1D774A]" />
           </span>
         )}
+        {isFeatured(listing) && (
+          <span className="absolute left-2.5 top-2.5 rounded-full bg-brass px-2.5 py-0.5 text-[12px] font-semibold text-on-brass shadow-1">Featured</span>
+        )}
       </div>
       <SaveButton listing={listing} className="absolute right-2.5 top-2.5 z-10" />
       <div className="flex flex-1 flex-col p-4">
@@ -79,24 +85,28 @@ export function ListingCard({ listing, priority }: { listing: Listing; priority?
           {property.neighbourhood} · {property.lga}
         </p>
         <p className="mt-2.5 text-[13px] text-ink-2">
-          {[
-            formatPropertyType(property.propertyType),
-            property.bedrooms ? `${property.bedrooms} bed` : null,
-            `${property.bathrooms} bath`,
-            property.isServiced ? "Serviced" : null,
-            property.isFurnished ? "Furnished" : null,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
+          {propertyFacts(property, listing.dealType).join(" · ")}
         </p>
         <div className="mt-auto flex items-baseline justify-between gap-2 pt-3">
           <p className="tnum text-lg font-bold tracking-tight text-ink">
-            {formatCurrency(listing.annualRent)}
-            <span className="ml-1 text-[13px] font-medium text-muted">/yr</span>
+            {formatCurrency(listing.price ?? listing.annualRent ?? 0)}
+            {sale ? (
+              listing.isPriceNegotiable && <span className="ml-1 text-[13px] font-medium text-muted">neg.</span>
+            ) : (
+              <span className="ml-1 text-[13px] font-medium text-muted">/yr</span>
+            )}
           </p>
-          <p className="tnum text-[12px] text-muted" title="Rent, caution fee, charges and Lettr's 3% fee">
-            Move in {formatCurrencyShort(listing.moveInCost.total)}
-          </p>
+          {sale ? (
+            <p className="text-[12px] text-muted">
+              {[shortTitleType(property.titleType), listerType && listerType !== "OWNER" ? listerTypeLabel(listerType) : null].filter(Boolean).join(" · ")}
+            </p>
+          ) : (
+            listing.moveInCost && (
+              <p className="tnum text-[12px] text-muted" title="Rent, caution fee, charges and Lettr's 3% fee">
+                Move in {formatCurrencyShort(listing.moveInCost.total)}
+              </p>
+            )
+          )}
         </div>
       </div>
     </article>

@@ -1,6 +1,6 @@
 // Small display components shared across pages.
 
-import { getInitials, getStatusMeta, type StatusKind, type StatusTone } from "@lettr/utils";
+import { getInitials, getListingStatusMeta, getStatusMeta, type StatusKind, type StatusTone } from "@lettr/utils";
 import { BadgeCheck } from "lucide-react";
 import Image from "next/image";
 import * as React from "react";
@@ -24,8 +24,9 @@ export function Pill({ tone = "neutral", children, className }: { tone?: StatusT
 }
 
 /** Status pill with the shared label and colour for any listing, inquiry, payment or verification status. */
-export function StatusPill({ kind, status, className }: { kind: StatusKind; status: string; className?: string }) {
-  const meta = getStatusMeta(kind, status);
+export function StatusPill({ kind, status, dealType, className }: { kind: StatusKind; status: string; dealType?: string; className?: string }) {
+  // A sale that's "taken" reads as Sold, not Let.
+  const meta = kind === "listing" ? getListingStatusMeta(status, dealType) : getStatusMeta(kind, status);
   return (
     <Pill tone={meta.tone} className={className}>
       {meta.label}

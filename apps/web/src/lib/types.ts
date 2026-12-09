@@ -4,7 +4,9 @@
 import type { MoveInCost } from "@lettr/utils";
 
 export type Role = "LANDLORD" | "TENANT" | "ADMIN";
-export type ListingStatus = "DRAFT" | "ACTIVE" | "UNDER_OFFER" | "TAKEN" | "SUSPENDED" | "ARCHIVED";
+export type ListingStatus = "DRAFT" | "PENDING_REVIEW" | "ACTIVE" | "UNDER_OFFER" | "TAKEN" | "SUSPENDED" | "ARCHIVED" | "EXPIRED";
+export type DealType = "RENT" | "SALE";
+export type ListerType = "OWNER" | "AGENT" | "DEVELOPER";
 export type InquiryStatus =
   | "OPEN"
   | "RESPONDED"
@@ -25,6 +27,10 @@ export interface Person {
 }
 
 export interface LandlordProfile {
+  listerType: ListerType;
+  cacNumber: string | null;
+  professionalLicence: string | null;
+  officeAddress: string | null;
   businessName: string | null;
   bio: string | null;
   verificationStatus: VerificationStatus;
@@ -96,6 +102,26 @@ export interface Property {
   yearBuilt: number | null;
   photos: Photo[];
   amenities: Array<{ type: string; notes: string | null }>;
+  titleType: string | null;
+  /** Only the lister and admins see this; it's null for everyone else. */
+  titleReference: string | null;
+  landDetails: LandDetails | null;
+}
+
+export interface LandDetails {
+  landUse: string;
+  plots: number | null;
+  terrain: string | null;
+  isFenced: boolean;
+  hasRoadAccess: boolean;
+}
+
+/** A passed check shown on a listing, e.g. a title document Lettr has sighted. */
+export interface PublicCheck {
+  kind: string;
+  summary: string | null;
+  provider: string;
+  completedAt: string | null;
 }
 
 export interface Listing {
@@ -103,11 +129,20 @@ export interface Listing {
   propertyId: string;
   landlordId: string;
   status: ListingStatus;
-  annualRent: number;
-  cautionFee: number;
+  dealType: DealType;
+  /** Annual rent for a rental, asking price for a sale. */
+  price: number;
+  isPriceNegotiable: boolean;
+  /** Null for sales. */
+  annualRent: number | null;
+  cautionFee: number | null;
   serviceCharge: number;
   legalFee: number;
   availableFrom: string;
+  expiresAt: string | null;
+  promotedUntil: string | null;
+  moderationFlags: string[];
+  authorityConfirmedAt: string | null;
   minimumLeaseTerm: number;
   maximumOccupants: number | null;
   petsAllowed: boolean;
@@ -122,25 +157,34 @@ export interface Listing {
   property: Property;
   landlord: Person & {
     createdAt: string;
-    landlordProfile: Pick<LandlordProfile, "verificationStatus" | "averageRating" | "totalReviews" | "totalRentalsCompleted" | "businessName"> | null;
+    landlordProfile: Pick<LandlordProfile, "verificationStatus" | "averageRating" | "totalReviews" | "totalRentalsCompleted" | "businessName" | "listerType"> | null;
   };
-  moveInCost: MoveInCost;
+  /** What a tenant pays to move in. Null for sales. */
+  moveInCost: MoveInCost | null;
   isSaved: boolean;
   openInquiries?: number;
   savedCount?: number;
+  /** Lister's dashboard: publishing this sale needs the listing fee first. */
+  listingFeeRequired?: boolean;
+  /** Listing page: passed verification checks. */
+  checks?: PublicCheck[];
 }
 
 export interface Paginated<T> {
   pagination: { page: number; limit: number; total: number; totalPages: number };
   listings?: T[];
   items?: T[];
+  /** Search only: promoted listings shown above the results on page one. */
+  featured?: T[];
 }
 
 export interface ListingSummary {
   id: string;
   status: ListingStatus;
-  annualRent: number;
-  cautionFee: number;
+  dealType: DealType;
+  price: number;
+  annualRent: number | null;
+  cautionFee: number | null;
   serviceCharge: number;
   legalFee: number;
   availableFrom: string;
@@ -354,7 +398,10 @@ export interface Review {
 
 export interface PublicLandlord extends Person {
   createdAt: string;
-  landlordProfile: Pick<LandlordProfile, "businessName" | "bio" | "verificationStatus" | "averageRating" | "totalReviews" | "totalRentalsCompleted"> | null;
+  landlordProfile: Pick<
+    LandlordProfile,
+    "businessName" | "bio" | "verificationStatus" | "averageRating" | "totalReviews" | "totalRentalsCompleted" | "listerType" | "cacNumber" | "professionalLicence" | "officeAddress"
+  > | null;
   reviewsReceived: Review[];
   listings: Listing[];
 }
@@ -371,4 +418,47 @@ export interface VerificationDocument {
 export interface Bank {
   name: string;
   code: string;
+}
+
+// ── Marketplace (Stage B) ─────────────────────────────────────────────────
+
+export type PaymentPurpose =
+  | "RENT"
+  | "LISTING_FEE"
+  | "PROMOTION"
+  | "AGENT_SUBSCRIPTION"
+  | "DEVELOPER_SUBSCRIPTION"
+  | "VERIFICATION_REPORT"
+  | "RESERVATION_DEPOSIT";
+
+export interface MarketplacePayment {
+  id: string;
+  purpose: PaymentPurpose;
+  status: "PENDING" | "SUCCEEDED" | "FAILED" | "REFUNDED" | "CANCELLED";
+  amount: number;
+  currency: string;
+  description: string;
+  listingId: string | null;
+  reference: string;
+  paidAt: string | null;
+  refundedAt: string | null;
+  createdAt: string;
+  promotion: { plan: string; status: string; startsAt: string | null; endsAt: string | null } | null;
+}
+
+export interface MarketplaceCheckout {
+  reference: string;
+  authorizationUrl: string;
+  simulated: boolean;
+  amount: number;
+  purpose: PaymentPurpose;
+  description: string;
+}
+
+export interface MarketplacePricing {
+  currency: string;
+  listingFee: { amount: number; days: number; freeSaleListings: number; rentalListingFee: number };
+  promotionPlans: Array<{ plan: string; days: number; price: number; label: string }>;
+  featuredSlots: number;
+  comingSoon: PaymentPurpose[];
 }

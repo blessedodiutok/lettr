@@ -6,7 +6,9 @@ const GROUPS = [
   {
     title: "Tenants",
     links: [
-      { href: "/listings", label: "Browse homes" },
+      { href: "/listings", label: "Homes to rent" },
+      { href: "/listings?dealType=SALE&category=homes", label: "Homes for sale" },
+      { href: "/listings?dealType=SALE&category=land", label: "Land for sale" },
       { href: "/how-it-works", label: "How escrow works" },
       { href: "/help#tenants", label: "Tenant questions" },
     ],

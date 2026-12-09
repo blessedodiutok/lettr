@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useCreateInquiry, useInquiryForListing } from "../../hooks/useInquiries";
 import { errorCode, errorData, errorMessage } from "../../lib/api";
+import { isSale, listerTypeLabel } from "../../lib/marketplace";
 import type { Listing } from "../../lib/types";
 import { useAuthStore } from "../../stores/authStore";
 import { Button } from "../ui/button";
@@ -18,8 +19,11 @@ function InquiryComposer({ listing, open, onOpenChange }: { listing: Listing; op
   const user = useAuthStore((s) => s.user);
   const router = useRouter();
   const create = useCreateInquiry();
+  const sale = isSale(listing);
   const [message, setMessage] = useState(
-    `Hello ${listing.landlord.firstName}, I'm interested in ${listing.property.title}. Is it still available, and when could I come to see it?`,
+    sale
+      ? `Hello ${listing.landlord.firstName}, I'm interested in buying ${listing.property.title}. Is it still for sale, and when could I come to view it?`
+      : `Hello ${listing.landlord.firstName}, I'm interested in ${listing.property.title}. Is it still available, and when could I come to see it?`,
   );
   const tooShort = message.trim().length < 20;
 
@@ -28,7 +32,11 @@ function InquiryComposer({ listing, open, onOpenChange }: { listing: Listing; op
       open={open}
       onOpenChange={onOpenChange}
       title={`Message ${listing.landlord.firstName}`}
-      description="Introduce yourself. Landlords reply faster when they know who you are and when you'd like to move."
+      description={
+        sale
+          ? "Introduce yourself and say when you could view. Never send money before you have viewed and your lawyer has checked the title."
+          : "Introduce yourself. Landlords reply faster when they know who you are and when you'd like to move."
+      }
       footer={
         <>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
@@ -55,7 +63,11 @@ function InquiryComposer({ listing, open, onOpenChange }: { listing: Listing; op
         </>
       }
     >
-      <Field label="Your message" hint={`Sending as ${user?.firstName ?? "you"}. The landlord sees your name and your profile.`} error={create.isError ? errorMessage(create.error) : undefined}>
+      <Field
+        label="Your message"
+        hint={`Sending as ${user?.firstName ?? "you"}. The ${sale ? "seller" : "landlord"} sees your name and your profile.`}
+        error={create.isError ? errorMessage(create.error) : undefined}
+      >
         <Textarea rows={6} value={message} onChange={(e) => setMessage(e.target.value)} maxLength={1000} />
       </Field>
     </Dialog>
@@ -68,8 +80,16 @@ export function ListingActions({ listing }: { listing: Listing }) {
   const thread = useInquiryForListing(listing.id, status === "authenticated" && isTenant);
   const [composing, setComposing] = useState(false);
   const next = encodeURIComponent(`/listings/${listing.id}`);
+  const sale = isSale(listing);
+  const listerType = listing.landlord.landlordProfile?.listerType;
+  const who = listerType && listerType !== "OWNER" ? `${listing.landlord.firstName} (${listerTypeLabel(listerType)?.toLowerCase()})` : listing.landlord.firstName;
 
-  const note = (
+  const note = sale ? (
+    <p className="mt-4 flex gap-2 text-[13px] leading-relaxed text-muted">
+      <Lock className="mt-0.5 size-3.5 shrink-0 text-ink-2" aria-hidden />
+      Lettr never asks you to pay for a sale. If anyone asks for money before a viewing, report the listing.
+    </p>
+  ) : (
     <p className="mt-4 flex gap-2 text-[13px] leading-relaxed text-muted">
       <Lock className="mt-0.5 size-3.5 shrink-0 text-ink-2" aria-hidden />
       Payment opens when {listing.landlord.firstName} offers you the home. Paystack holds your money until you confirm you have the keys.
@@ -82,7 +102,7 @@ export function ListingActions({ listing }: { listing: Listing }) {
     return (
       <div>
         <Button asChild size="lg" block>
-          <Link href={`/auth/signup?role=TENANT&next=${next}`}>Message {listing.landlord.firstName}</Link>
+          <Link href={`/auth/signup?role=TENANT&next=${next}`}>Message {who}</Link>
         </Button>
         <p className="mt-3 text-center text-[13px] text-muted">
           Already have an account?{" "}
@@ -101,23 +121,27 @@ export function ListingActions({ listing }: { listing: Listing }) {
         <Button asChild size="lg" block>
           <Link href={`/landlord/listings/${listing.id}/edit`}>Edit this listing</Link>
         </Button>
-        <p className="text-center text-[13px] text-muted">This is how tenants see your listing.</p>
+        <p className="text-center text-[13px] text-muted">This is how {sale ? "buyers" : "tenants"} see your listing.</p>
       </div>
     );
   }
 
-  if (!isTenant) return <p className="text-sm text-muted">Sign in with a tenant account to contact this landlord.</p>;
+  if (!isTenant) {
+    return <p className="text-sm text-muted">Sign in with a {sale ? "buyer or " : ""}tenant account to contact this {sale ? "seller" : "landlord"}.</p>;
+  }
   if (thread.isPending) return <Skeleton className="h-12 w-full" />;
 
   const inquiry = thread.data;
   const closed = inquiry && ["DECLINED", "EXPIRED"].includes(inquiry.status);
 
   if (!inquiry || closed) {
-    if (listing.status !== "ACTIVE") return <p className="rounded-control bg-surface-2 p-3 text-sm text-ink-2">This home is no longer available.</p>;
+    if (listing.status !== "ACTIVE") {
+      return <p className="rounded-control bg-surface-2 p-3 text-sm text-ink-2">This {sale ? "listing" : "home"} is no longer available.</p>;
+    }
     return (
       <div>
         <Button size="lg" block onClick={() => setComposing(true)}>
-          <MessageSquare className="size-4" aria-hidden /> {closed ? "Start a new conversation" : `Message ${listing.landlord.firstName}`}
+          <MessageSquare className="size-4" aria-hidden /> {closed ? "Start a new conversation" : `Message ${who}`}
         </Button>
         {note}
         <InquiryComposer listing={listing} open={composing} onOpenChange={setComposing} />

@@ -5,6 +5,8 @@ import { useState } from "react";
 import { Button } from "../ui/button";
 import { ErrorState, Skeleton } from "../ui/display";
 
+export type AdminFilters = { q?: string; status?: string; page?: number; [key: string]: string | number | undefined };
+
 /** Search box, status filter, table and pager shared by admin list pages. */
 export function AdminTable<T>({
   query,
@@ -14,11 +16,14 @@ export function AdminTable<T>({
   columns,
   row,
   rowKey,
+  extraFilters,
 }: {
   query: { data?: { items: T[]; pagination: { page: number; totalPages: number; total: number } }; isPending: boolean; isError: boolean; refetch: () => void };
   statuses: Array<{ value: string; label: string }>;
-  filters: { q?: string; status?: string; page?: number };
-  setFilters: (f: { q?: string; status?: string; page?: number }) => void;
+  filters: AdminFilters;
+  setFilters: (f: AdminFilters) => void;
+  /** More controls beside the status filter, e.g. deal type. */
+  extraFilters?: React.ReactNode;
   columns: string[];
   row: (item: T) => React.ReactNode;
   rowKey: (item: T) => string;
@@ -55,6 +60,7 @@ export function AdminTable<T>({
             </option>
           ))}
         </select>
+        {extraFilters}
       </div>
       {query.isPending ? (
         <Skeleton className="h-64 w-full" />

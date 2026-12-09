@@ -11,7 +11,7 @@ import type { z } from "zod";
 import { AuthHeading, FormError } from "../../../../components/auth/AuthHeading";
 import { DemoAccounts } from "../../../../components/demo/DemoAccounts";
 import { Button } from "../../../../components/ui/button";
-import { Field, Input } from "../../../../components/ui/field";
+import { Field, Input, Select } from "../../../../components/ui/field";
 import { useSignup } from "../../../../hooks/useAuth";
 import { errorMessage } from "../../../../lib/api";
 import { cn } from "../../../../lib/cn";
@@ -20,8 +20,14 @@ import { IS_DEMO } from "../../../../lib/demo";
 type Values = z.input<typeof SignupSchema>;
 
 const ROLES = [
-  { value: "TENANT", title: "I'm looking for a home", body: "Find a place and rent it directly", icon: Home },
-  { value: "LANDLORD", title: "I'm letting a property", body: "List homes and find tenants", icon: Building2 },
+  { value: "TENANT", title: "I'm looking for a home", body: "Rent, or buy a home or land", icon: Home },
+  { value: "LANDLORD", title: "I'm letting a property", body: "Let or sell homes and land", icon: Building2 },
+] as const;
+
+const LISTER_TYPES = [
+  { value: "OWNER", label: "I own the property" },
+  { value: "AGENT", label: "I'm an estate agent" },
+  { value: "DEVELOPER", label: "I'm a developer" },
 ] as const;
 
 function SignupForm() {
@@ -34,6 +40,7 @@ function SignupForm() {
     defaultValues: { role: params.get("role") === "LANDLORD" ? "LANDLORD" : "TENANT" },
   });
   const role = watch("role");
+  const listerType = watch("listerType");
 
   const onSubmit = handleSubmit((values) =>
     signup.mutate(values as z.output<typeof SignupSchema>, {
@@ -44,7 +51,7 @@ function SignupForm() {
 
   return (
     <>
-      <AuthHeading title="Create your account" description="It's free. Landlords list for free; tenants pay a 3% fee only when they rent." />
+      <AuthHeading title="Create your account" description="It's free. Rentals list for free, and so does your first sale. Tenants pay a 3% fee only when they rent." />
       <form onSubmit={onSubmit} noValidate className="grid gap-5">
         <fieldset>
           <legend className="sr-only">Account type</legend>
@@ -67,6 +74,24 @@ function SignupForm() {
             ))}
           </div>
         </fieldset>
+        {role === "LANDLORD" && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="You are">
+              <Select {...register("listerType")} defaultValue="OWNER">
+                {LISTER_TYPES.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            {listerType && listerType !== "OWNER" && (
+              <Field label="Business name" optional error={formState.errors.businessName?.message}>
+                <Input autoComplete="organization" {...register("businessName")} />
+              </Field>
+            )}
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-3">
           <Field label="First name" error={formState.errors.firstName?.message}>
             <Input autoComplete="given-name" {...register("firstName")} />

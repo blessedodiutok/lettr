@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ListingCard } from "../../../../components/listings/ListingCard";
 import { Avatar, EmptyState, Stars, VerifiedBadge } from "../../../../components/ui/display";
+import { listerTypeLabel } from "../../../../lib/marketplace";
 import type { PublicLandlord } from "../../../../lib/types";
 import { fetchPublic } from "../../../../lib/server";
 
@@ -31,6 +32,9 @@ export default async function LandlordProfilePage({ params }: Props) {
             {profile?.businessName ?? `${landlord.firstName} ${landlord.lastName}`}
           </h1>
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
+            {profile?.listerType && profile.listerType !== "OWNER" && (
+              <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-semibold text-ink-2">{listerTypeLabel(profile.listerType)}</span>
+            )}
             {profile?.verificationStatus === "VERIFIED" && <VerifiedBadge />}
             {profile && profile.totalReviews > 0 && (
               <span className="inline-flex items-center gap-1.5">
@@ -41,11 +45,19 @@ export default async function LandlordProfilePage({ params }: Props) {
             <span>Member since {formatDate(landlord.createdAt)}</span>
           </div>
           {profile?.bio && <p className="mt-3 max-w-2xl text-[15px] text-ink-2">{profile.bio}</p>}
+          {profile && (profile.cacNumber || profile.professionalLicence || profile.officeAddress) && (
+            <p className="mt-2 text-[13px] text-muted">
+              {[profile.cacNumber && `CAC ${profile.cacNumber}`, profile.professionalLicence && `Licence ${profile.professionalLicence}`, profile.officeAddress]
+                .filter(Boolean)
+                .join(" · ")}{" "}
+              <span>(as stated by the lister)</span>
+            </p>
+          )}
         </div>
       </header>
 
       <section className="mt-12">
-        <h2 className="mb-4 text-lg font-semibold text-ink">Homes available now</h2>
+        <h2 className="mb-4 text-lg font-semibold text-ink">Available now</h2>
         {landlord.listings.length ? (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {landlord.listings.map((listing) => (
@@ -53,7 +65,7 @@ export default async function LandlordProfilePage({ params }: Props) {
             ))}
           </div>
         ) : (
-          <EmptyState title="No homes available right now" />
+          <EmptyState title="Nothing available right now" />
         )}
       </section>
 

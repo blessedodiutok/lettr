@@ -3,8 +3,8 @@
 // Create or edit a listing. Details are saved as a draft first; photos and
 // publishing come after, because uploads need the property to exist.
 
-import { AMENITY_GROUPS, LAUNCH_STATES, NIGERIAN_STATES, PROPERTY_TYPE_LABELS } from "@lettr/types";
-import { calculateMoveInCost } from "@lettr/utils";
+import { AMENITY_GROUPS, LAND_TERRAIN_LABELS, LAND_USE_LABELS, LAUNCH_STATES, NIGERIAN_STATES, PROPERTY_TYPE_LABELS, TITLE_TYPE_LABELS } from "@lettr/types";
+import { calculateMoveInCost, formatCurrency, formatDate, MARKETPLACE_RULES, MODERATION_FLAG_LABELS } from "@lettr/utils";
 import { CreateListingSchema } from "@lettr/zod-schemas";
 import { Check } from "lucide-react";
 import Link from "next/link";
@@ -21,9 +21,32 @@ import { CostBreakdown } from "../listings/CostBreakdown";
 import { Button } from "../ui/button";
 import { Card, StatusPill } from "../ui/display";
 import { Checkbox, Field, Input, Select, Textarea } from "../ui/field";
+import { ListingFeeDialog } from "./MarketplaceDialogs";
 import { PhotoManager } from "./PhotoManager";
 
+/** What is being listed. Fixed once the listing exists. */
+type Kind = "rent" | "sale" | "land";
+
+const KINDS: Array<{ kind: Kind; label: string; description: string }> = [
+  { kind: "rent", label: "A home to rent", description: "Free to list. Tenants pay into escrow." },
+  { kind: "sale", label: "A home for sale", description: `Your first sale listing is free, then ${formatCurrency(MARKETPLACE_RULES.saleListingFee)} for ${MARKETPLACE_RULES.saleListingDays} days.` },
+  { kind: "land", label: "Land for sale", description: "Plots, with their title document and size." },
+];
+
+const HOME_TYPES = Object.entries(PROPERTY_TYPE_LABELS).filter(([value]) => value !== "LAND");
+
 interface FormState {
+  kind: Kind;
+  price: string;
+  isPriceNegotiable: boolean;
+  authorityConfirmed: boolean;
+  titleType: string;
+  titleReference: string;
+  landUse: string;
+  plots: string;
+  terrain: string;
+  isFenced: boolean;
+  hasRoadAccess: boolean;
   title: string;
   description: string;
   propertyType: string;
@@ -56,9 +79,26 @@ interface FormState {
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-function fromListing(listing?: Listing): FormState {
+function kindOf(listing?: Listing): Kind | undefined {
+  if (!listing) return undefined;
+  if (listing.property.propertyType === "LAND") return "land";
+  return listing.dealType === "SALE" ? "sale" : "rent";
+}
+
+function fromListing(listing?: Listing, kind: Kind = "rent"): FormState {
   const p = listing?.property;
   return {
+    kind: kindOf(listing) ?? kind,
+    price: listing?.dealType === "SALE" ? String(listing.price) : "",
+    isPriceNegotiable: listing?.isPriceNegotiable ?? false,
+    authorityConfirmed: Boolean(listing?.authorityConfirmedAt),
+    titleType: p?.titleType ?? "",
+    titleReference: p?.titleReference ?? "",
+    landUse: p?.landDetails?.landUse ?? "",
+    plots: p?.landDetails?.plots ? String(p.landDetails.plots) : "",
+    terrain: p?.landDetails?.terrain ?? "",
+    isFenced: p?.landDetails?.isFenced ?? false,
+    hasRoadAccess: p?.landDetails?.hasRoadAccess ?? false,
     title: p?.title ?? "",
     description: p?.description ?? "",
     propertyType: p?.propertyType ?? "",
@@ -75,8 +115,8 @@ function fromListing(listing?: Listing): FormState {
     isServiced: p?.isServiced ?? false,
     isNewBuild: p?.isNewBuild ?? false,
     amenities: p?.amenities.map((a) => a.type) ?? [],
-    annualRent: listing ? String(listing.annualRent) : "",
-    cautionFee: listing ? String(listing.cautionFee) : "",
+    annualRent: listing?.annualRent != null ? String(listing.annualRent) : "",
+    cautionFee: listing?.cautionFee != null ? String(listing.cautionFee) : "",
     serviceCharge: listing?.serviceCharge ? String(listing.serviceCharge) : "",
     legalFee: listing?.legalFee ? String(listing.legalFee) : "",
     availableFrom: listing ? listing.availableFrom.slice(0, 10) : today(),
@@ -94,39 +134,54 @@ const num = (v: string) => Number(v.replace(/[^\d.]/g, ""));
 const optionalNum = (v: string) => (v.trim() ? num(v) : undefined);
 
 function toPayload(f: FormState) {
+  const land = f.kind === "land";
+  const sale = f.kind !== "rent";
   return {
     property: {
       title: f.title,
       description: f.description,
-      propertyType: f.propertyType,
+      propertyType: land ? "LAND" : f.propertyType,
       address: f.address,
       neighbourhood: f.neighbourhood,
       lga: f.lga,
       state: f.state,
-      bedrooms: num(f.bedrooms),
-      bathrooms: num(f.bathrooms),
-      toilets: num(f.toilets),
-      parkingSpaces: num(f.parkingSpaces || "0"),
+      bedrooms: land ? 0 : num(f.bedrooms),
+      bathrooms: land ? 0 : num(f.bathrooms),
+      toilets: land ? 0 : num(f.toilets),
+      parkingSpaces: land ? 0 : num(f.parkingSpaces || "0"),
       sizeInSqm: optionalNum(f.sizeInSqm),
-      isFurnished: f.isFurnished,
-      isServiced: f.isServiced,
-      isNewBuild: f.isNewBuild,
-      amenities: f.amenities.map((type) => ({ type })),
+      isFurnished: !land && f.isFurnished,
+      isServiced: !land && f.isServiced,
+      isNewBuild: !land && f.isNewBuild,
+      amenities: land ? [] : f.amenities.map((type) => ({ type })),
+      ...(sale && { titleType: f.titleType || undefined, titleReference: f.titleReference.trim() || undefined }),
+      ...(land &&
+        f.landUse && {
+          landDetails: { landUse: f.landUse, plots: optionalNum(f.plots), terrain: f.terrain || undefined, isFenced: f.isFenced, hasRoadAccess: f.hasRoadAccess },
+        }),
     },
-    listing: {
-      annualRent: num(f.annualRent),
-      cautionFee: num(f.cautionFee || "0"),
-      serviceCharge: num(f.serviceCharge || "0"),
-      legalFee: num(f.legalFee || "0"),
-      availableFrom: new Date(`${f.availableFrom}T00:00:00`).toISOString(),
-      minimumLeaseTerm: num(f.minimumLeaseTerm),
-      maximumOccupants: optionalNum(f.maximumOccupants),
-      petsAllowed: f.petsAllowed,
-      smokingAllowed: f.smokingAllowed,
-      requiresEmployment: f.requiresEmployment,
-      requiresGuarantor: f.requiresGuarantor,
-      additionalRequirements: f.additionalRequirements.trim() || undefined,
-    },
+    listing: sale
+      ? {
+          dealType: "SALE" as const,
+          price: optionalNum(f.price),
+          isPriceNegotiable: f.isPriceNegotiable,
+          authorityConfirmed: f.authorityConfirmed,
+        }
+      : {
+          dealType: "RENT" as const,
+          annualRent: num(f.annualRent),
+          cautionFee: num(f.cautionFee || "0"),
+          serviceCharge: num(f.serviceCharge || "0"),
+          legalFee: num(f.legalFee || "0"),
+          availableFrom: new Date(`${f.availableFrom}T00:00:00`).toISOString(),
+          minimumLeaseTerm: num(f.minimumLeaseTerm),
+          maximumOccupants: optionalNum(f.maximumOccupants),
+          petsAllowed: f.petsAllowed,
+          smokingAllowed: f.smokingAllowed,
+          requiresEmployment: f.requiresEmployment,
+          requiresGuarantor: f.requiresGuarantor,
+          additionalRequirements: f.additionalRequirements.trim() || undefined,
+        },
   };
 }
 
@@ -145,10 +200,14 @@ function Section({ step, title, description, children }: { step: number; title: 
   );
 }
 
-export function ListingEditor({ listing }: { listing?: Listing }) {
+export function ListingEditor({ listing, initialKind }: { listing?: Listing; initialKind?: Kind }) {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
-  const [form, setForm] = useState<FormState>(() => fromListing(listing));
+  const [form, setForm] = useState<FormState>(() => fromListing(listing, initialKind));
+  const [feeOpen, setFeeOpen] = useState(false);
+  const land = form.kind === "land";
+  const sale = form.kind !== "rent";
+  const noun = land ? "land" : "home";
   const [errors, setErrors] = useState<Record<string, string>>({});
   const create = useCreateListing();
   const update = useUpdateListing(listing?.id ?? "");
@@ -164,9 +223,10 @@ export function ListingEditor({ listing }: { listing?: Listing }) {
   const err = (path: string) => errors[path];
 
   const preview = useMemo(() => {
+    if (form.kind !== "rent") return null;
     const rent = num(form.annualRent);
     return rent >= 100000 ? calculateMoveInCost({ annualRent: rent, cautionFee: num(form.cautionFee || "0"), serviceCharge: num(form.serviceCharge || "0"), legalFee: num(form.legalFee || "0") }) : null;
-  }, [form.annualRent, form.cautionFee, form.serviceCharge, form.legalFee]);
+  }, [form.kind, form.annualRent, form.cautionFee, form.serviceCharge, form.legalFee]);
 
   const save = () => {
     const payload = toPayload(form);
@@ -196,27 +256,76 @@ export function ListingEditor({ listing }: { listing?: Listing }) {
   const verification = user?.landlordProfile?.verificationStatus;
   const needsVerification = verification !== "VERIFIED" && verification !== "PENDING_REVIEW";
   const photoCount = listing?.property.photos.length ?? 0;
-  const canPublish = listing && ["DRAFT", "ARCHIVED"].includes(listing.status);
+  const canPublish = listing && ["DRAFT", "ARCHIVED", "EXPIRED"].includes(listing.status);
+  const authorityMissing = sale && listing && !listing.authorityConfirmedAt;
+  const publish = () => {
+    if (!listing) return;
+    if (listing.listingFeeRequired) return setFeeOpen(true);
+    statusAction.mutate(
+      { id: listing.id, action: "publish" },
+      {
+        onError: (e) => {
+          if (errorCode(e) === "VERIFICATION_REQUIRED") router.push("/landlord/verification");
+          if (errorCode(e) === "LISTING_FEE_REQUIRED") setFeeOpen(true);
+        },
+      },
+    );
+  };
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
       <div className="grid min-w-0 gap-5">
-        <Section step={1} title="The home" description="What it is and where it is.">
+        {listing ? (
+          <p className="text-sm text-muted">
+            Listing type: <b className="text-ink">{KINDS.find((k) => k.kind === form.kind)?.label}</b>. This can&apos;t be changed; create a new listing instead.
+          </p>
+        ) : (
+          <Card>
+            <h2 className="mb-3 font-semibold text-ink">What are you listing?</h2>
+            <div role="radiogroup" className="grid gap-2 sm:grid-cols-3">
+              {KINDS.map((k) => (
+                <button
+                  key={k.kind}
+                  type="button"
+                  role="radio"
+                  aria-checked={form.kind === k.kind}
+                  onClick={() => set("kind", k.kind)}
+                  className={cn(
+                    "rounded-control border p-3 text-left",
+                    form.kind === k.kind ? "border-navy bg-navy-soft" : "border-line-strong bg-surface hover:border-navy",
+                  )}
+                >
+                  <span className="block text-sm font-semibold text-ink">{k.label}</span>
+                  <span className="mt-0.5 block text-[13px] text-muted">{k.description}</span>
+                </button>
+              ))}
+            </div>
+            {err("property.propertyType") && land && <p className="mt-2 text-sm text-bad">{err("property.propertyType")}</p>}
+          </Card>
+        )}
+
+        <Section step={1} title={land ? "The land" : "The home"} description="What it is and where it is.">
           <div className="grid gap-4">
-            <Field label="Listing title" hint="e.g. Bright 2-bedroom flat near Admiralty Way" error={err("property.title")}>
+            <Field
+              label="Listing title"
+              hint={land ? "e.g. 600 sqm dry plot off Lekki-Epe Expressway" : "e.g. Bright 2-bedroom flat near Admiralty Way"}
+              error={err("property.title")}
+            >
               <Input {...text("title")} maxLength={120} />
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Home type" error={err("property.propertyType")}>
-                <Select {...text("propertyType")}>
-                  <option value="">Choose…</option>
-                  {Object.entries(PROPERTY_TYPE_LABELS).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
+              {!land && (
+                <Field label="Home type" error={err("property.propertyType")}>
+                  <Select {...text("propertyType")}>
+                    <option value="">Choose…</option>
+                    {HOME_TYPES.map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              )}
               <Field label="State" error={err("property.state")}>
                 <Select {...text("state")}>
                   {[...LAUNCH_STATES, ...NIGERIAN_STATES.filter((s) => !LAUNCH_STATES.includes(s))].map((s) => (
@@ -225,7 +334,11 @@ export function ListingEditor({ listing }: { listing?: Listing }) {
                 </Select>
               </Field>
             </div>
-            <Field label="Street address" hint="Only shown to tenants once they've paid." error={err("property.address")}>
+            <Field
+              label={land ? "Plot address or location" : "Street address"}
+              hint={sale ? "Not shown publicly. Share it with buyers when you arrange a viewing." : "Only shown to tenants once they've paid."}
+              error={err("property.address")}
+            >
               <Input {...text("address")} />
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -236,12 +349,54 @@ export function ListingEditor({ listing }: { listing?: Listing }) {
                 <Input {...text("lga")} />
               </Field>
             </div>
-            <Field label="Description" hint={`${form.description.trim().length}/2000 · at least 50 characters. Mention power, water, security and what's nearby.`} error={err("property.description")}>
+            <Field
+              label="Description"
+              hint={`${form.description.trim().length}/2000 · at least 50 characters. ${land ? "Mention access, the surroundings and the state of the documents." : "Mention power, water, security and what's nearby."} Don't include phone numbers: buyers and tenants message you on Lettr.`}
+              error={err("property.description")}
+            >
               <Textarea rows={6} {...text("description")} maxLength={2000} />
             </Field>
           </div>
         </Section>
 
+        {land ? (
+          <Section step={2} title="Size and features">
+            <div className="grid gap-4">
+              <div className="grid gap-4 sm:grid-cols-3">
+                <Field label="Size in sqm" error={err("property.sizeInSqm")} hint={`At least ${MARKETPLACE_RULES.minLandSizeSqm}`}>
+                  <Input inputMode="decimal" {...text("sizeInSqm")} />
+                </Field>
+                <Field label="Number of plots" optional>
+                  <Input inputMode="decimal" {...text("plots")} />
+                </Field>
+                <Field label="Land use" error={err("property.landDetails.landUse")}>
+                  <Select {...text("landUse")}>
+                    <option value="">Choose…</option>
+                    {Object.entries(LAND_USE_LABELS).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              </div>
+              <Field label="Terrain" optional>
+                <Select {...text("terrain")} className="max-w-72">
+                  <option value="">Not stated</option>
+                  {Object.entries(LAND_TERRAIN_LABELS).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <div className="flex flex-wrap gap-x-6">
+                <Checkbox label="Fenced" checked={form.isFenced} onChange={(e) => set("isFenced", e.target.checked)} />
+                <Checkbox label="Road access" checked={form.hasRoadAccess} onChange={(e) => set("hasRoadAccess", e.target.checked)} />
+              </div>
+            </div>
+          </Section>
+        ) : (
         <Section step={2} title="Rooms and features">
           <div className="grid gap-4">
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -295,7 +450,44 @@ export function ListingEditor({ listing }: { listing?: Listing }) {
             </div>
           </div>
         </Section>
+        )}
 
+        {sale && (
+          <Section step={3} title="Price and documents" description="Buyers see the price and the type of title. The document number stays private.">
+            <div className="grid gap-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Asking price" error={err("listing.price")}>
+                  <Input prefix="₦" inputMode="numeric" {...text("price")} />
+                </Field>
+                <Field label="Title document" optional>
+                  <Select {...text("titleType")}>
+                    <option value="">Not stated</option>
+                    {Object.entries(TITLE_TYPE_LABELS).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              </div>
+              <Field label="Document or survey plan number" optional hint="Only you and Lettr see this. It helps us check the listing if there's a complaint.">
+                <Input {...text("titleReference")} maxLength={80} className="max-w-80" />
+              </Field>
+              <Checkbox label="The price is negotiable" checked={form.isPriceNegotiable} onChange={(e) => set("isPriceNegotiable", e.target.checked)} />
+              <div className="rounded-control border border-line bg-surface-2 p-3">
+                <Checkbox
+                  label={`I own this ${noun}, or the owner has given me written authority to sell it`}
+                  description="Listing property you aren't authorised to sell is fraud. Lettr suspends such listings and may share details with the police."
+                  checked={form.authorityConfirmed}
+                  onChange={(e) => set("authorityConfirmed", e.target.checked)}
+                />
+                {err("listing.authorityConfirmed") && <p className="mt-1 text-sm text-bad">{err("listing.authorityConfirmed")}</p>}
+              </div>
+            </div>
+          </Section>
+        )}
+
+        {!sale && (
         <Section step={3} title="Rent and terms" description={committed ? "Rent and dates are locked while a tenant is committed to this home." : "Annual amounts in naira. Tenants see the full total before paying."}>
           <fieldset disabled={committed} className="grid gap-4 disabled:opacity-60">
             <div className="grid gap-4 sm:grid-cols-2">
@@ -335,6 +527,7 @@ export function ListingEditor({ listing }: { listing?: Listing }) {
             </Field>
           </fieldset>
         </Section>
+        )}
 
         <div className="flex flex-wrap gap-3">
           <Button size="lg" isLoading={saving} onClick={save}>
@@ -348,7 +541,11 @@ export function ListingEditor({ listing }: { listing?: Listing }) {
 
         {listing && (
           <section id="photos" className="scroll-mt-24">
-            <Section step={4} title="Photos" description="Wide, bright photos of every room. The first photo is the cover tenants see in search.">
+            <Section
+              step={4}
+              title="Photos"
+              description={land ? "Photos of the plot, the access road and the surroundings. The first is the cover." : "Wide, bright photos of every room. The first photo is the cover people see in search."}
+            >
               <PhotoManager propertyId={listing.propertyId} photos={listing.property.photos} />
             </Section>
           </section>
@@ -360,11 +557,22 @@ export function ListingEditor({ listing }: { listing?: Listing }) {
           <Card>
             <div className="flex items-center justify-between">
               <h2 className="font-semibold text-ink">Status</h2>
-              <StatusPill kind="listing" status={listing.status} />
+              <StatusPill kind="listing" status={listing.status} dealType={listing.dealType} />
             </div>
+            {listing.status === "PENDING_REVIEW" && (
+              <p className="mt-3 text-sm text-ink-2">
+                Lettr is checking this listing
+                {listing.moderationFlags.length > 0 && ` (${listing.moderationFlags.map((flag) => MODERATION_FLAG_LABELS[flag] ?? flag).join(", ").toLowerCase()})`}. Edit anything
+                that needs fixing; we&apos;ll let you know when it&apos;s live.
+              </p>
+            )}
+            {sale && listing.expiresAt && listing.status === "ACTIVE" && <p className="mt-3 text-sm text-muted">Live until {formatDate(listing.expiresAt)}</p>}
             {canPublish && (
               <>
                 <ul className="mt-4 grid gap-2 text-sm">
+                  {sale && (
+                    <li className={!authorityMissing ? "text-ok" : "text-muted"}>{!authorityMissing ? "✓" : "○"} Authority to sell confirmed (save it above)</li>
+                  )}
                   <li className={photoCount ? "text-ok" : "text-muted"}>{photoCount ? "✓" : "○"} At least one photo</li>
                   <li className={!needsVerification ? "text-ok" : "text-muted"}>
                     {!needsVerification ? "✓" : "○"} ID submitted for verification{" "}
@@ -379,19 +587,18 @@ export function ListingEditor({ listing }: { listing?: Listing }) {
                   className="mt-4"
                   block
                   variant="accent"
-                  disabled={!photoCount || needsVerification}
+                  disabled={!photoCount || needsVerification || Boolean(authorityMissing)}
                   isLoading={statusAction.isPending}
-                  onClick={() =>
-                    statusAction.mutate(
-                      { id: listing.id, action: "publish" },
-                      { onError: (e) => errorCode(e) === "VERIFICATION_REQUIRED" && router.push("/landlord/verification") },
-                    )
-                  }
+                  onClick={publish}
                 >
-                  Publish listing
+                  {listing.listingFeeRequired ? `Pay ${formatCurrency(MARKETPLACE_RULES.saleListingFee)} and publish` : "Publish listing"}
                 </Button>
+                {sale && !listing.listingFeeRequired && listing.status === "DRAFT" && (
+                  <p className="mt-2 text-center text-[13px] text-muted">Your first sale listing is free.</p>
+                )}
               </>
             )}
+            <ListingFeeDialog listing={listing} open={feeOpen} onOpenChange={setFeeOpen} />
             {listing.status === "ACTIVE" && (
               <div className="mt-4 grid gap-2">
                 <Button asChild variant="secondary" block>
@@ -403,7 +610,9 @@ export function ListingEditor({ listing }: { listing?: Listing }) {
               </div>
             )}
             {listing.status === "SUSPENDED" && <p className="mt-3 text-sm text-bad">Lettr suspended this listing. Contact support to reinstate it.</p>}
-            {committed && <p className="mt-3 text-sm text-muted">A tenant has accepted or paid for this home.</p>}
+            {committed && (
+              <p className="mt-3 text-sm text-muted">{listing.dealType === "SALE" ? "Marked as sold." : "A tenant has accepted or paid for this home."}</p>
+            )}
           </Card>
         )}
         {preview && (
