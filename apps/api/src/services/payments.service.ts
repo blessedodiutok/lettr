@@ -19,6 +19,7 @@ import { generateAgreementText, tenancyPeriod } from "../domain/agreement.js";
 import * as paystack from "../lib/paystack.js";
 import { prisma } from "../lib/prisma.js";
 import { createError } from "../middleware/errorHandler.js";
+import { isMarketplaceCharge, processMarketplaceCharge } from "./marketplacePayments.service.js";
 import { notify } from "./notify.js";
 
 type Money = { toNumber(): number } | number;
@@ -51,6 +52,10 @@ export async function initiatePayment(input: { listingId: string }, tenantId: st
   if (escrowed) throw createError("This home has already been paid for.", 409);
 
   const listing = inquiry.listing;
+  // Lettr only takes rent through escrow. Sales are agreed and paid off the platform.
+  if (listing.dealType !== "RENT" || !listing.annualRent || !listing.cautionFee) {
+    throw createError("Only rentals can be paid for on Lettr.", 409, { code: "RENTALS_ONLY" });
+  }
   const cost = calculateMoveInCost({
     annualRent: money(listing.annualRent),
     cautionFee: money(listing.cautionFee),
@@ -91,7 +96,7 @@ export async function initiatePayment(input: { listingId: string }, tenantId: st
             amountKobo: nairaToKobo(cost.total),
             reference: payment.id,
             callbackUrl,
-            metadata: { paymentId: payment.id, listingId: listing.id, tenantId, inquiryId: inquiry.id },
+            metadata: { purpose: "RENT", paymentId: payment.id, listingId: listing.id, tenantId, inquiryId: inquiry.id },
             simulateUrl: `${isDemo ? "" : env.WEB_URL}/pay/${listing.id}/simulate?paymentId=${payment.id}`,
           });
 
@@ -286,7 +291,7 @@ interface PaystackEvent {
     status: string;
     amount: number;
     currency: string;
-    metadata?: { paymentId?: string };
+    metadata?: { paymentId?: string; purpose?: string; marketplacePaymentId?: string };
     reason?: string;
   };
 }
@@ -296,6 +301,12 @@ export async function handlePaystackWebhook(rawBody: Buffer, signature: string) 
   const event = JSON.parse(rawBody.toString()) as PaystackEvent;
 
   if (event.event === "charge.success") {
+    // Listing fees and promotions are a separate ledger; rent stays in escrow below.
+    // Rent checkouts made before Stage B carry no purpose, so anything else is rent.
+    if (isMarketplaceCharge(event.data.metadata?.purpose, event.data.reference)) {
+      await processMarketplaceCharge(event.data.reference, { ...event.data, raw: event.data as unknown as Record<string, unknown> });
+      return;
+    }
     const paymentId = event.data.metadata?.paymentId ?? event.data.reference;
     await processCharge(paymentId, { ...event.data, raw: event.data as unknown as Record<string, unknown> });
     return;

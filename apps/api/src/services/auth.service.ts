@@ -20,6 +20,8 @@ interface SignupInput {
   lastName: string;
   role: UserRole;
   phone?: string;
+  listerType?: "OWNER" | "AGENT" | "DEVELOPER";
+  businessName?: string;
 }
 
 type TokenUser = { id: string; email: string; role: UserRole; firstName: string; lastName: string };
@@ -63,6 +65,7 @@ export async function signup(input: SignupInput) {
       role: input.role,
       firstName: input.firstName.trim(),
       lastName: input.lastName.trim(),
+      ...(input.role === "LANDLORD" && { listerType: input.listerType ?? "OWNER", businessName: input.businessName?.trim() }),
     }));
 
   let emailSent = true;

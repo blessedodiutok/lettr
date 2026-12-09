@@ -45,3 +45,23 @@ describe("inquiry state machine", () => {
     expect(statusAfterOfferEnds(false)).toBe("RESPONDED");
   });
 });
+
+describe("sale conversations", () => {
+  it("stop at questions and viewings: no offers on a sale", () => {
+    for (const action of ["makeOffer", "withdrawOffer", "acceptOffer", "declineOffer"] as const) {
+      const party = action === "makeOffer" || action === "withdrawOffer" ? "LANDLORD" : "TENANT";
+      const status = action === "makeOffer" ? "INSPECTION_COMPLETED" : "OFFER_MADE";
+      expect(canPerform(action, party, status, "SALE")).toMatchObject({ allowed: false, reason: expect.stringContaining("rentals") });
+    }
+  });
+
+  it("still allow messages and viewings on a sale", () => {
+    expect(canPerform("message", "TENANT", "OPEN", "SALE").allowed).toBe(true);
+    expect(canPerform("scheduleInspection", "TENANT", "RESPONDED", "SALE").allowed).toBe(true);
+    expect(canPerform("completeInspection", "LANDLORD", "INSPECTION_SCHEDULED", "SALE").allowed).toBe(true);
+  });
+
+  it("treat a missing deal type as a rental, as before Stage B", () => {
+    expect(canPerform("makeOffer", "LANDLORD", "INSPECTION_COMPLETED").allowed).toBe(true);
+  });
+});

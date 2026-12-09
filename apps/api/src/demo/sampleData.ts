@@ -1,5 +1,7 @@
-// Realistic Nigerian sample data: 2 landlords, 3 tenants, an admin and 10 listings
-// across Lagos, Abuja and Port Harcourt. Used by the development seed and the demo.
+// Realistic Nigerian sample data: 2 landlords, an agent, a developer, 3 tenants,
+// an admin, 10 rentals and 4 sales (2 homes, 2 plots of land) across Lagos,
+// Abuja and Port Harcourt. Used by the development seed and the demo.
+// Licence and registration numbers below are made up and marked as samples.
 // IDs are fixed so links to a listing keep working after the demo resets.
 //
 // ⚠ Deletes everything first. Callers must check that this is allowed.
@@ -23,7 +25,12 @@ export const SAMPLE_IDS = {
   tunde: "demo-tenant-tunde",
   ngozi: "demo-tenant-ngozi",
   chidi: "demo-tenant-chidi",
+  bisi: "demo-agent-bisi",
+  zuma: "demo-developer-zuma",
 } as const;
+
+/** Number of sample rentals; sale and land listings follow them. */
+export const SAMPLE_RENTAL_COUNT = 10;
 
 /** Stable ID for sample listing `index` (zero-based). */
 export const sampleListingId = (index: number) => `demo-listing-${String(index + 1).padStart(2, "0")}`;
@@ -615,6 +622,8 @@ export async function seedSampleData(prisma: PrismaClient) {
         propertyId: property.id,
         landlordId: data.landlordId,
         status: ListingStatus.ACTIVE,
+        dealType: "RENT",
+        price: data.annualRent,
         annualRent: data.annualRent,
         cautionFee: data.cautionFee,
         agencyFee: 0,
@@ -626,7 +635,7 @@ export async function seedSampleData(prisma: PrismaClient) {
       },
     });
 
-    console.info(`✅ Created listing ${i + 1}/10: ${data.title}`);
+    console.info(`✅ Created listing ${i + 1}/${SAMPLE_RENTAL_COUNT}: ${data.title}`);
   }
 
   // ── Create sample reviews ──────────────────────────────────────────────
@@ -658,4 +667,238 @@ export async function seedSampleData(prisma: PrismaClient) {
   }
 
   console.info("✅ Created sample reviews");
+
+  await seedMarketplaceSamples(prisma, defaultPassword, landlord2.id);
+}
+
+/** Stage B: an agent, a developer, and sale and land listings. */
+async function seedMarketplaceSamples(prisma: PrismaClient, passwordHash: string, amakaId: string) {
+  const day = 24 * 60 * 60 * 1000;
+  const now = Date.now();
+
+  await prisma.user.create({
+    data: {
+      id: SAMPLE_IDS.bisi,
+      email: "bisi@lettr-test.com",
+      phone: "+2348023456789",
+      passwordHash,
+      role: UserRole.LANDLORD,
+      firstName: "Bisi",
+      lastName: "Adeyemi",
+      isEmailVerified: true,
+      landlordProfile: {
+        create: {
+          listerType: "AGENT",
+          businessName: "Adeyemi Realty",
+          bio: "Estate agent covering Lekki, Ajah and Ikoyi. I list for owners who have given me written authority to sell.",
+          cacNumber: "BN 0000001 (sample)",
+          professionalLicence: "Sample agent licence 0142",
+          officeAddress: "Admiralty Way, Lekki Phase 1, Lagos",
+          verificationStatus: "VERIFIED",
+          verifiedAt: new Date("2025-06-10"),
+        },
+      },
+    },
+  });
+  await prisma.user.create({
+    data: {
+      id: SAMPLE_IDS.zuma,
+      email: "zuma@lettr-test.com",
+      phone: "+2348034567890",
+      passwordHash,
+      role: UserRole.LANDLORD,
+      firstName: "Ibrahim",
+      lastName: "Musa",
+      isEmailVerified: true,
+      landlordProfile: {
+        create: {
+          listerType: "DEVELOPER",
+          businessName: "Zuma Estates Ltd",
+          bio: "We buy, survey and service plots in Lagos and Abuja and sell them with documents in order.",
+          cacNumber: "RC 0000002 (sample)",
+          officeAddress: "Ahmadu Bello Way, Garki, Abuja",
+          verificationStatus: "VERIFIED",
+          verifiedAt: new Date("2025-03-02"),
+        },
+      },
+    },
+  });
+  console.info("✅ Created agent Bisi Adeyemi and developer Zuma Estates");
+
+  type Sample = {
+    landlordId: string;
+    title: string;
+    description: string;
+    propertyType: PropertyType;
+    address: string;
+    neighbourhood: string;
+    lga: string;
+    state: string;
+    latitude: number;
+    longitude: number;
+    bedrooms: number;
+    bathrooms: number;
+    toilets: number;
+    sizeInSqm: number;
+    price: number;
+    isPriceNegotiable: boolean;
+    titleType: "CERTIFICATE_OF_OCCUPANCY" | "GOVERNORS_CONSENT" | "EXCISION";
+    land?: { landUse: "RESIDENTIAL" | "COMMERCIAL"; plots: number; terrain: "DRY"; isFenced: boolean; hasRoadAccess: boolean };
+    promotedDays?: number;
+  };
+  const samples: Sample[] = [
+    {
+      landlordId: SAMPLE_IDS.bisi,
+      title: "4-bedroom semi-detached duplex with BQ, Ajah",
+      description:
+        "Finished 4-bedroom semi-detached duplex in a gated estate off Addo Road. All rooms en suite, fitted kitchen, a boys' quarters and parking for three cars. Governor's Consent available for your lawyer to check. Listed with the owner's written authority.",
+      propertyType: PropertyType.DUPLEX,
+      address: "Plot 9, Ocean Breeze Estate, Addo Road",
+      neighbourhood: "Ajah",
+      lga: "Eti-Osa",
+      state: "Lagos",
+      latitude: 6.4698,
+      longitude: 3.5852,
+      bedrooms: 4,
+      bathrooms: 5,
+      toilets: 5,
+      sizeInSqm: 320,
+      price: 85_000_000,
+      isPriceNegotiable: true,
+      titleType: "GOVERNORS_CONSENT",
+      promotedDays: 5,
+    },
+    {
+      landlordId: amakaId,
+      title: "3-bedroom terrace house, Gwarinpa",
+      description:
+        "Well-kept 3-bedroom terrace in a quiet close in Gwarinpa, close to schools and the 3rd Avenue shops. Prepaid meter, borehole, and a small garden. Certificate of Occupancy in my name. I am the owner and selling directly.",
+      propertyType: PropertyType.TERRACE,
+      address: "14 Close C, 6th Avenue, Gwarinpa",
+      neighbourhood: "Gwarinpa",
+      lga: "Municipal Area Council",
+      state: "Abuja (FCT)",
+      latitude: 9.1099,
+      longitude: 7.4042,
+      bedrooms: 3,
+      bathrooms: 3,
+      toilets: 4,
+      sizeInSqm: 210,
+      price: 65_000_000,
+      isPriceNegotiable: false,
+      titleType: "CERTIFICATE_OF_OCCUPANCY",
+    },
+    {
+      landlordId: SAMPLE_IDS.zuma,
+      title: "600 sqm residential plot, Ibeju-Lekki",
+      description:
+        "Dry, level 600 square metre plot in a serviced layout two minutes from the Lekki-Epe Expressway. Excision gazetted; survey plan ready for your surveyor to chart. Road access in place. Inspection any weekday.",
+      propertyType: PropertyType.LAND,
+      address: "Plot 31, Zuma Gardens, Lekki-Epe Expressway",
+      neighbourhood: "Ibeju-Lekki",
+      lga: "Ibeju-Lekki",
+      state: "Lagos",
+      latitude: 6.4473,
+      longitude: 3.9283,
+      bedrooms: 0,
+      bathrooms: 0,
+      toilets: 0,
+      sizeInSqm: 600,
+      price: 18_000_000,
+      isPriceNegotiable: true,
+      titleType: "EXCISION",
+      land: { landUse: "RESIDENTIAL", plots: 1, terrain: "DRY", isFenced: false, hasRoadAccess: true },
+    },
+    {
+      landlordId: SAMPLE_IDS.zuma,
+      title: "1,200 sqm commercial plot, Lugbe",
+      description:
+        "Two adjoining plots facing the Airport Road service lane in Lugbe, suitable for a filling station, showroom or offices. Fenced, dry and with direct road access. Certificate of Occupancy for the combined plot.",
+      propertyType: PropertyType.LAND,
+      address: "Plot 112, Airport Road service lane",
+      neighbourhood: "Lugbe",
+      lga: "Municipal Area Council",
+      state: "Abuja (FCT)",
+      latitude: 8.9806,
+      longitude: 7.3787,
+      bedrooms: 0,
+      bathrooms: 0,
+      toilets: 0,
+      sizeInSqm: 1200,
+      price: 45_000_000,
+      isPriceNegotiable: false,
+      titleType: "CERTIFICATE_OF_OCCUPANCY",
+      land: { landUse: "COMMERCIAL", plots: 2, terrain: "DRY", isFenced: true, hasRoadAccess: true },
+    },
+  ];
+
+  for (let j = 0; j < samples.length; j++) {
+    const data = samples[j];
+    const index = SAMPLE_RENTAL_COUNT + j;
+    const number = String(index + 1).padStart(2, "0");
+    const property = await prisma.property.create({
+      data: {
+        id: `demo-property-${number}`,
+        landlordId: data.landlordId,
+        title: data.title,
+        description: data.description,
+        propertyType: data.propertyType,
+        address: data.address,
+        neighbourhood: data.neighbourhood,
+        lga: data.lga,
+        state: data.state,
+        latitude: data.latitude,
+        longitude: data.longitude,
+        bedrooms: data.bedrooms,
+        bathrooms: data.bathrooms,
+        toilets: data.toilets,
+        sizeInSqm: data.sizeInSqm,
+        titleType: data.titleType,
+        photos: {
+          create: samplePhotosFor(index, 3).map((url, k) => ({
+            url,
+            publicId: `listings/${url.split("/").pop()?.split(".")[0] ?? `photo-${k}`}`,
+            altText: `${data.title} — photo ${k + 1}`,
+            isCover: k === 0,
+            displayOrder: k,
+          })),
+        },
+        ...(data.land && { landDetails: { create: data.land } }),
+      },
+    });
+    const promotedUntil = data.promotedDays ? new Date(now + data.promotedDays * day) : null;
+    await prisma.listing.create({
+      data: {
+        id: sampleListingId(index),
+        propertyId: property.id,
+        landlordId: data.landlordId,
+        status: ListingStatus.ACTIVE,
+        dealType: "SALE",
+        price: data.price,
+        isPriceNegotiable: data.isPriceNegotiable,
+        availableFrom: new Date(),
+        publishedAt: new Date(now - 3 * day),
+        expiresAt: new Date(now + 57 * day),
+        authorityConfirmedAt: new Date(now - 3 * day),
+        promotedUntil,
+        ...(promotedUntil && {
+          promotions: {
+            create: { purchasedById: data.landlordId, plan: "FEATURED_7_DAYS", status: "ACTIVE", startsAt: new Date(now - 2 * day), endsAt: promotedUntil },
+          },
+        }),
+      },
+    });
+    if (data.land?.landUse === "COMMERCIAL") {
+      await prisma.verificationCheck.create({
+        data: {
+          kind: "TITLE_DOCUMENT",
+          status: "PASSED",
+          propertyId: property.id,
+          summary: "Certificate of Occupancy sighted; the name matches the seller (sample check)",
+          completedAt: new Date(now - 2 * day),
+        },
+      });
+    }
+    console.info(`✅ Created sale listing ${j + 1}/${samples.length}: ${data.title}`);
+  }
 }

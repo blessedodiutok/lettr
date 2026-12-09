@@ -1,7 +1,7 @@
 // File: apps/api/src/repositories/auth.repository.ts
 // All Prisma database queries related to authentication
 
-import type { UserRole } from "@prisma/client";
+import type { ListerType, UserRole } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
 
 interface CreateUserInput {
@@ -11,6 +11,9 @@ interface CreateUserInput {
   role: UserRole;
   firstName: string;
   lastName: string;
+  /** LANDLORD accounts: owner, agent or developer. */
+  listerType?: ListerType;
+  businessName?: string;
 }
 
 export async function findUserByEmail(email: string) {
@@ -46,12 +49,12 @@ export async function updatePassword(id: string, passwordHash: string) {
   return prisma.user.update({ where: { id }, data: { passwordHash } });
 }
 
-export async function createUser(input: CreateUserInput) {
+export async function createUser({ listerType, businessName, ...input }: CreateUserInput) {
   return prisma.user.create({
     data: {
       ...input,
       // Create the appropriate profile based on role
-      landlordProfile: input.role === "LANDLORD" ? { create: {} } : undefined,
+      landlordProfile: input.role === "LANDLORD" ? { create: { listerType, businessName: businessName || undefined } } : undefined,
       tenantProfile: input.role === "TENANT" ? { create: {} } : undefined,
     },
   });

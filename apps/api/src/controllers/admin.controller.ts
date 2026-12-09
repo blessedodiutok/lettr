@@ -62,3 +62,7 @@ export async function payments(req: Request, res: Response) {
 export async function auditLog(req: Request, res: Response) {
   ok(res, await adminService.listAuditLog(listQuery(req)));
 }
+
+export async function marketplacePayments(req: Request, res: Response) {
+  ok(res, await adminService.listMarketplacePayments(listQuery(req)));
+}

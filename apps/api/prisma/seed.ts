@@ -11,9 +11,10 @@ const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: proc
 console.info("🌱 Starting Lettr database seed (this deletes ALL existing data)...");
 await seedSampleData(prisma);
 console.info("");
-console.info("🎉 Seed complete! 10 listings, 2 landlords, 3 tenants, 1 admin.");
+console.info("🎉 Seed complete! 10 rentals, 4 sales (2 homes, 2 plots), 2 landlords, an agent, a developer, 3 tenants, 1 admin.");
 console.info(`   Every account uses the password ${SAMPLE_PASSWORD}`);
 console.info("   Landlords: emeka@lettr-test.com, amaka@lettr-test.com");
+console.info("   Agent:     bisi@lettr-test.com   Developer: zuma@lettr-test.com");
 console.info("   Tenants:   tunde@lettr-test.com, ngozi@lettr-test.com, chidi@lettr-test.com");
 console.info("   Admin:     admin@lettr-test.com");
 await prisma.$disconnect();

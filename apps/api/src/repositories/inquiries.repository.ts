@@ -9,6 +9,8 @@ const LISTING_SUMMARY = {
   select: {
     id: true,
     status: true,
+    dealType: true,
+    price: true,
     annualRent: true,
     cautionFee: true,
     serviceCharge: true,

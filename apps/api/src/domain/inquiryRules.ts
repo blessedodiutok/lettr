@@ -1,7 +1,7 @@
 // The inquiry state machine: which party may take which action, from which status.
 // Pure functions so the rules are unit-tested without a database.
 
-import type { InquiryStatus } from "@prisma/client";
+import type { DealType, InquiryStatus } from "@prisma/client";
 
 export type InquiryAction =
   | "message"
@@ -51,8 +51,18 @@ const ACTION_NAMES: Record<InquiryAction, string> = {
 
 export type RuleCheck = { allowed: true } | { allowed: false; reason: string };
 
-export function canPerform(action: InquiryAction, party: Party, status: InquiryStatus): RuleCheck {
+/**
+ * Offers lead to payment, and Lettr only takes payment for rentals. A sale
+ * conversation covers questions and viewings; the price and the money are
+ * agreed between buyer and seller, with their own lawyers, off Lettr.
+ */
+const RENTAL_ONLY: InquiryAction[] = ["makeOffer", "withdrawOffer", "acceptOffer", "declineOffer"];
+
+export function canPerform(action: InquiryAction, party: Party, status: InquiryStatus, dealType: DealType = "RENT"): RuleCheck {
   const rule = RULES[action];
+  if (dealType === "SALE" && RENTAL_ONLY.includes(action)) {
+    return { allowed: false, reason: "Offers and payment on Lettr are for rentals. Agree a sale directly with the seller and your own lawyer." };
+  }
   if (!rule.parties.includes(party)) {
     return { allowed: false, reason: `Only the ${rule.parties[0] === "LANDLORD" ? "landlord" : "tenant"} can ${ACTION_NAMES[action]}.` };
   }
