@@ -14,7 +14,7 @@ import {
   UserRole,
 } from "@prisma/client";
 import bcrypt from "bcryptjs";
-import { samplePhotosFor } from "./samplePhotos.js";
+import { sampleLandPhotosFor, samplePhotosFor } from "./samplePhotos.js";
 
 export const SAMPLE_PASSWORD = "Lettr@2024!";
 
@@ -855,7 +855,7 @@ async function seedMarketplaceSamples(prisma: PrismaClient, passwordHash: string
         sizeInSqm: data.sizeInSqm,
         titleType: data.titleType,
         photos: {
-          create: samplePhotosFor(index, 3).map((url, k) => ({
+          create: (data.propertyType === "LAND" ? sampleLandPhotosFor(index, 3) : samplePhotosFor(index, 3)).map((url, k) => ({
             url,
             publicId: `listings/${url.split("/").pop()?.split(".")[0] ?? `photo-${k}`}`,
             altText: `${data.title} — photo ${k + 1}`,

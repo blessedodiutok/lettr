@@ -64,9 +64,8 @@ Start new work on a branch from `main`.
 - Agents' and developers' CAC numbers and licences are self-declared and not checked.
 - Fees and promotion prices are in code (`MARKETPLACE_RULES`). Changing them needs a deploy.
 - A recorded title check is entered by an admin. It is not a land registry search, and the listing page says so.
-- Sale browsing and listing are web-only. The mobile app shows sale prices correctly where they appear.
-- The sample land listings reuse house photos.
-- `PAYSTACK_WEBHOOK_SECRET` is redundant: Paystack signs webhooks with the secret key. Leave it empty.
+- Listing a property for sale is web-only. The mobile app browses Rent, Buy and Land, shows sale details and lets buyers report a listing.
+- `PAYSTACK_WEBHOOK_SECRET` is ignored: Paystack signs webhooks with the secret key.
 
 ## Next stages (each needs the owner's go-ahead)
 

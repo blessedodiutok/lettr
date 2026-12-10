@@ -288,6 +288,7 @@ export async function markSold(id: string, landlordId: string) {
       where: { id: { in: open.map((i) => i.id) } },
       data: { status: "DECLINED", closedAt: new Date(), closedReason: "Property sold" },
     });
+    await tx.promotion.updateMany({ where: { listingId: id, status: "ACTIVE" }, data: { status: "CANCELLED" } });
     return tx.listing.update({
       where: { id },
       data: { status: "TAKEN", takenAt: new Date(), promotedUntil: null },

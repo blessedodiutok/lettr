@@ -6,6 +6,7 @@ import {
   ModerateListingSchema,
   ModerateUserSchema,
   ResolveDisputeSchema,
+  MarkRefundedSchema,
   ResolveReportSchema,
   ReviewVerificationSchema,
   UpdateVerificationCheckSchema,
@@ -39,6 +40,7 @@ router.get("/audit-log", list, controller.auditLog);
 router.get("/reports", list, marketplace.listReports);
 router.patch("/reports/:id", validate({ body: ResolveReportSchema }), marketplace.resolveReport);
 router.get("/marketplace-payments", list, controller.marketplacePayments);
+router.patch("/marketplace-payments/:id/refunded", validate({ body: MarkRefundedSchema }), marketplace.markRefunded);
 router.get("/checks", list, marketplace.listChecks);
 router.post("/checks", validate({ body: VerificationCheckSchema }), marketplace.createCheck);
 router.patch("/checks/:id", validate({ body: UpdateVerificationCheckSchema }), marketplace.updateCheck);

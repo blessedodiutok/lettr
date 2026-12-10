@@ -90,6 +90,13 @@ function useApplyThread() {
   };
 }
 
+/** Report a listing as a scam, misleading, already gone… The API allows one open report per person. */
+export function useReportListing(listingId: string) {
+  return useMutation({
+    mutationFn: (body: { reason: string; details?: string }) => api<{ received: boolean }>("post", `/api/listings/${listingId}/report`, body),
+  });
+}
+
 export function useCreateInquiry() {
   const apply = useApplyThread();
   return useMutation({

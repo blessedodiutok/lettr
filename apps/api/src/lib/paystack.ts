@@ -136,8 +136,9 @@ export async function resolveAccount(accountNumber: string, bankCode: string): P
   }
 }
 
+/** Paystack signs webhooks with the account's secret key (HMAC-SHA512 of the raw body). */
 export function verifyWebhookSignature(rawBody: Buffer, signature: string): boolean {
-  const secret = env.PAYSTACK_WEBHOOK_SECRET ?? env.PAYSTACK_SECRET_KEY;
+  const secret = env.PAYSTACK_SECRET_KEY;
   if (!secret) return false;
   const expected = Buffer.from(crypto.createHmac("sha512", secret).update(rawBody).digest("hex"));
   const given = Buffer.from(signature);

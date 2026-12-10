@@ -39,9 +39,10 @@ export interface Listing {
   id: string;
   landlordId: string;
   status: string;
-  /** The mobile app searches rentals only; sales and land can still reach it through saved listings and a lister's own listings. */
+  /** RENT by default. Sales and land are enquiry-only: no offer, payment or tenancy. */
   dealType?: "RENT" | "SALE";
   price?: number;
+  isPriceNegotiable?: boolean;
   annualRent: number | null;
   cautionFee: number | null;
   availableFrom: string;
@@ -63,12 +64,24 @@ export interface Listing {
     parkingSpaces: number;
     isFurnished: boolean;
     isServiced: boolean;
+    sizeInSqm?: number | null;
+    titleType?: string | null;
+    landDetails?: { landUse: string; plots: number | null; terrain: string | null; isFenced: boolean; hasRoadAccess: boolean } | null;
     photos: Photo[];
     amenities: Array<{ type: string }>;
   };
   landlord: Person & {
-    landlordProfile: { verificationStatus: string; averageRating: number; totalReviews: number; totalRentalsCompleted: number } | null;
+    landlordProfile: {
+      verificationStatus: string;
+      averageRating: number;
+      totalReviews: number;
+      totalRentalsCompleted: number;
+      listerType?: string;
+      businessName?: string | null;
+    } | null;
   };
+  /** Passed checks Lettr has recorded for the property (listing detail only). */
+  checks?: Array<{ kind: string; summary: string | null; provider: string; completedAt: string | null }>;
   /** Null for sales. */
   moveInCost: MoveInCost | null;
   isSaved: boolean;

@@ -58,3 +58,7 @@ export async function createCheck(req: Request, res: Response) {
 export async function updateCheck(req: Request, res: Response) {
   ok(res, await checks.updateCheck(param(req, "id"), req.user!.id, req.body));
 }
+
+export async function markRefunded(req: Request, res: Response) {
+  ok(res, await marketplace.markRefunded(param(req, "id"), req.user!.id, req.body.note));
+}

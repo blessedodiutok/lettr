@@ -4,8 +4,10 @@ import { formatCurrency, formatDate } from "@lettr/utils";
 import Link from "next/link";
 import { useState } from "react";
 import { type AdminFilters, AdminTable } from "../../../../components/admin/AdminTable";
+import { ReasonDialog } from "../../../../components/admin/ReasonDialog";
+import { Button } from "../../../../components/ui/button";
 import { PageHeader, StatusPill } from "../../../../components/ui/display";
-import { useAdminList } from "../../../../hooks/useAdmin";
+import { useAdminList, useAdminMutation } from "../../../../hooks/useAdmin";
 
 interface Row {
   id: string;
@@ -20,6 +22,7 @@ interface Row {
   createdAt: string;
   user: { id: string; firstName: string; lastName: string; email: string };
   promotion: { plan: string; status: string; endsAt: string | null } | null;
+  metadata: { refundNeeded?: { amount: number; reason: string; error: string } } | null;
 }
 
 const STATUSES = [
@@ -36,18 +39,20 @@ const PURPOSE: Record<string, string> = { LISTING_FEE: "Listing fee", PROMOTION:
 export default function AdminMarketplacePaymentsPage() {
   const [filters, setFilters] = useState<AdminFilters>({ page: 1 });
   const query = useAdminList<Row>("marketplace-payments", filters);
+  const markRefunded = useAdminMutation("Recorded as refunded");
+  const [target, setTarget] = useState<Row | null>(null);
   return (
     <>
       <PageHeader
         title="Marketplace payments"
-        description="What listers pay Lettr: sale listing fees and promotions. Separate from rent, which stays in escrow. Mismatched or unusable charges are refunded automatically."
+        description="What listers pay Lettr: sale listing fees and promotions. Separate from rent, which stays in escrow. Mismatched or unusable charges are refunded automatically. If Paystack refuses a refund, the payment is marked Refund needed."
       />
       <AdminTable
         query={query}
         statuses={STATUSES}
         filters={filters}
         setFilters={setFilters}
-        columns={["Payment", "Lister", "Amount", "Status", "Reference"]}
+        columns={["Payment", "Lister", "Amount", "Status", "Reference", ""]}
         rowKey={(r) => r.id}
         row={(r) => (
           <>
@@ -72,10 +77,35 @@ export default function AdminMarketplacePaymentsPage() {
             <td className="px-4 py-3">
               <StatusPill kind="marketplacePayment" status={r.status} />
               <span className="mt-1 block text-xs text-muted">{formatDate(r.paidAt ?? r.createdAt)}</span>
+              {r.metadata?.refundNeeded && r.status === "SUCCEEDED" && (
+                <span className="mt-1 block max-w-56 text-xs font-semibold text-bad">
+                  Refund needed: {formatCurrency(r.metadata.refundNeeded.amount)}. {r.metadata.refundNeeded.reason}
+                </span>
+              )}
             </td>
             <td className="px-4 py-3 font-mono text-xs text-muted">{r.reference}</td>
+            <td className="px-4 py-3 text-right">
+              {r.metadata?.refundNeeded && r.status === "SUCCEEDED" && (
+                <Button variant="secondary" size="sm" onClick={() => setTarget(r)}>
+                  Mark refunded
+                </Button>
+              )}
+            </td>
           </>
         )}
+      />
+      <ReasonDialog
+        open={Boolean(target)}
+        onOpenChange={(v) => !v && setTarget(null)}
+        title="Record a refund made in Paystack"
+        description={`Refund ${target ? formatCurrency(target.metadata?.refundNeeded?.amount ?? target.amount) : ""} to the lister in the Paystack dashboard first, then note the Paystack refund reference here.`}
+        confirmLabel="Mark refunded"
+        minLength={5}
+        isLoading={markRefunded.isPending}
+        onConfirm={(note) =>
+          target &&
+          markRefunded.mutate({ method: "patch", path: `/api/admin/marketplace-payments/${target.id}/refunded`, body: { note } }, { onSuccess: () => setTarget(null) })
+        }
       />
     </>
   );

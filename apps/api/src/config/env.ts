@@ -59,6 +59,7 @@ const envSchema = z
     SMTP_PASS: secret,
     PAYSTACK_SECRET_KEY: secret,
     PAYSTACK_PUBLIC_KEY: secret,
+    /** Ignored: Paystack signs webhooks with the secret key. Accepted so older configurations still start. */
     PAYSTACK_WEBHOOK_SECRET: secret,
     PAYSTACK_TRANSFER_ENABLED: booleanFlag,
     // Background sweeps (offer expiry, auto-release). Disable to run them elsewhere.
@@ -88,3 +89,7 @@ export const isDemo = env.DEMO_MODE;
 
 /** Paystack is "simulated" locally when no secret key is configured, and always in the demo. */
 export const isPaystackSimulated = isDemo || (!env.PAYSTACK_SECRET_KEY && !isProduction);
+
+if (env.PAYSTACK_WEBHOOK_SECRET && env.PAYSTACK_WEBHOOK_SECRET !== env.PAYSTACK_SECRET_KEY) {
+  console.warn("PAYSTACK_WEBHOOK_SECRET is set but ignored: Paystack signs webhooks with PAYSTACK_SECRET_KEY. Remove it to silence this warning.");
+}

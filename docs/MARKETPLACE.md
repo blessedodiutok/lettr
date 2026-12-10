@@ -46,7 +46,7 @@ A live sale listing shows "Live until …". The lister can **Feature** it, **Ext
 - Featured listings appear in a separate section above the first page of results, marked as paid.
 - A sale page replaces the rent breakdown with the asking price. It also shows a **Before you pay anything** notice: inspect in person, use your own lawyer, search the title at the land registry, and never pay a deposit to secure a viewing.
 - **Documents and checks** lists the title document type and any check Lettr has recorded as passed, such as a title document check. It says plainly that these are not a legal search.
-- Signed-in users can **Report this listing** (scam, misleading, already sold, duplicate, wrong price, offensive, other).
+- Signed-in users can **Report this listing** (scam, misleading, already sold, duplicate, wrong price, offensive, other), on the web or in the app.
 
 ## Fees and promotions
 
@@ -58,14 +58,14 @@ Prices live in `MARKETPLACE_RULES` in `packages/utils/src/index.ts`. They're ser
 | First sale or land listing | Free | `freeSaleListings: 1`, counted per lister |
 | Each later sale or land listing | ₦10,000 for 60 days | Also the price to renew or extend |
 | Featured for 7 days | ₦7,500 | Active listings only, rentals included |
-| Featured for 30 days | ₦25,000 | A second promotion starts when the first ends |
+| Featured for 30 days | ₦25,000 | A second promotion starts when the first ends. A sale listing can't be featured past the end of its sale period: extend it first |
 
 Payment goes through Paystack as a separate charge from rent:
 
 1. `POST /api/marketplace/payments` creates a `marketplace_payments` row (status `PENDING`) and a Paystack transaction with a `LTR-MP-` reference. Its metadata carries `purpose`, which is `LISTING_FEE` or `PROMOTION`.
 2. The lister pays on Paystack and returns to `/checkout/result?reference=…`. That page verifies the payment and shows the outcome.
 3. The webhook, or the verify call, whichever comes first, marks the payment `SUCCEEDED` exactly once and applies it. A listing fee publishes the listing or extends its period. A promotion sets `promotedUntil`.
-4. If the payment can't be applied (wrong amount or currency, or the listing was suspended), it is refunded in full, and the lister and admins are notified.
+4. If the payment can't be applied (wrong amount or currency, or the listing was suspended), it is refunded in full, and the lister and admins are notified. If Paystack refuses the refund, the payment is marked **Refund needed** in **Admin → Marketplace** until an admin refunds it in Paystack and clicks **Mark refunded**.
 
 Without a Paystack secret key outside production, or in demo mode, the checkout opens `/checkout/simulate` instead. A checkout left unpaid for a day is cancelled by the scheduler.
 
@@ -105,7 +105,7 @@ Every admin decision is written to the audit log.
 - Take or hold any purchase money, deposit or escrow for a sale.
 - Agent or developer subscriptions, or paid verification reports. The data model has room for them.
 - Check CAC numbers, licences or title documents automatically.
-- Sale listings on the mobile app. It shows sale prices correctly where they appear, but browsing and listing sales are web-only.
+- Listing a property for sale from the mobile app. The app browses Rent, Buy and Land, shows sale details and the buyer safety notice, and lets buyers report a listing; listers use the website.
 
 ## Where it lives
 
