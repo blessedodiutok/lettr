@@ -19,6 +19,9 @@ describe("demo guard", () => {
     ["PATCH", "/api/admin/users/demo-tenant-tunde"],
     ["POST", "/api/notifications/fcm-token"],
     ["POST", "/api/payments/webhook"],
+    ["POST", "/api/admin/partners"],
+    ["POST", "/api/admin/partners/demo-partner-lawyers/members"],
+    ["PATCH", "/api/admin/partners/demo-partner-lawyers"],
   ])("refuses %s %s", (method, path) => {
     expect(findBlocked(method, path)).toBeDefined();
   });

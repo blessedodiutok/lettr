@@ -10,6 +10,7 @@ const VIEWS: Array<{ persona: DemoPersona; role: string; label: string }> = [
   { persona: "tenant", role: "TENANT", label: "Tenant" },
   { persona: "landlord", role: "LANDLORD", label: "Landlord" },
   { persona: "admin", role: "ADMIN", label: "Admin" },
+  { persona: "partner", role: "PARTNER", label: "Partner" },
 ];
 
 /** Shown on every page of the demo, so nobody takes it for a real rental service. */

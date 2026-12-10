@@ -3,7 +3,7 @@
 
 import type { MoveInCost } from "@lettr/utils";
 
-export type Role = "LANDLORD" | "TENANT" | "ADMIN";
+export type Role = "LANDLORD" | "TENANT" | "ADMIN" | "PARTNER";
 export type ListingStatus = "DRAFT" | "PENDING_REVIEW" | "ACTIVE" | "UNDER_OFFER" | "TAKEN" | "SUSPENDED" | "ARCHIVED" | "EXPIRED";
 export type DealType = "RENT" | "SALE";
 export type ListerType = "OWNER" | "AGENT" | "DEVELOPER";
@@ -70,6 +70,8 @@ export interface Me extends Person {
   createdAt: string;
   landlordProfile: LandlordProfile | null;
   tenantProfile: TenantProfile | null;
+  /** Set for PARTNER accounts: the verification firm they work for. */
+  partner?: { id: string; name: string; kind: string } | null;
 }
 
 export interface Photo {
@@ -444,6 +446,7 @@ export interface MarketplacePayment {
   refundedAt: string | null;
   createdAt: string;
   promotion: { plan: string; status: string; startsAt: string | null; endsAt: string | null } | null;
+  verificationRequest?: { id: string; reference: string; package: VerificationPackage; status: VerificationRequestStatus } | null;
 }
 
 export interface MarketplaceCheckout {
@@ -461,4 +464,110 @@ export interface MarketplacePricing {
   promotionPlans: Array<{ plan: string; days: number; price: number; label: string }>;
   featuredSlots: number;
   comingSoon: PaymentPurpose[];
+}
+
+// ── Verification (Stage C) ────────────────────────────────────────────────
+
+export type VerificationPackage = "TITLE_SEARCH" | "SURVEY_CHECK" | "FULL_LAND_VERIFICATION";
+export type VerificationRequestStatus = "AWAITING_PAYMENT" | "PAID" | "ASSIGNED" | "IN_PROGRESS" | "REPORT_SUBMITTED" | "COMPLETED" | "CANCELLED";
+export type VerificationOutcome = "CLEAR" | "ISSUES_FOUND" | "UNABLE_TO_VERIFY";
+export type FindingKind = "TITLE_DOCUMENT" | "REGISTRY_SEARCH" | "LAND_SURVEY" | "PHYSICAL_INSPECTION";
+export type FindingResult = "CONFIRMED" | "PROBLEM" | "NOT_CHECKED";
+export type PartnerKind = "LAWYER" | "SURVEYOR" | "INSPECTOR" | "REGISTRY_AGENT";
+
+export interface VerificationFinding {
+  kind: FindingKind;
+  result: FindingResult;
+  note: string;
+  reference?: string;
+}
+
+export interface VerificationOptions {
+  eligible: boolean;
+  reason: string | null;
+  isLister: boolean;
+  disclaimer: string;
+  packages: Array<{
+    package: VerificationPackage;
+    label: string;
+    description: string;
+    price: number;
+    turnaroundDays: number;
+    checks: Array<{ kind: FindingKind; label: string }>;
+    underWay: { id: string; reference: string; status: VerificationRequestStatus } | null;
+  }>;
+}
+
+export interface VerificationSummary {
+  id: string;
+  reference: string;
+  package: VerificationPackage;
+  status: VerificationRequestStatus;
+  requesterIsLister: boolean;
+  price: number | string;
+  paidAt: string | null;
+  assignedAt: string | null;
+  dueAt: string | null;
+  outcome: VerificationOutcome | null;
+  completedAt: string | null;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  createdAt: string;
+  submittedAt?: string | null;
+  reviewNote?: string | null;
+  listing: {
+    id: string;
+    dealType: DealType;
+    status: ListingStatus;
+    price: number | string | null;
+    property: {
+      id: string;
+      title: string;
+      propertyType: string;
+      address: string;
+      neighbourhood: string;
+      lga: string;
+      state: string;
+      sizeInSqm: number | null;
+      titleType: string | null;
+      landDetails: { landUse: string; plots: number | string | null } | null;
+    };
+  };
+  partner: { id: string; name: string; kind: PartnerKind; regulator: string } | null;
+}
+
+export interface VerificationDetail extends VerificationSummary {
+  notes: string | null;
+  disclaimer: string;
+  report: {
+    outcome: VerificationOutcome;
+    summary: string;
+    findings: VerificationFinding[];
+    inspectedAt: string | null;
+    completedAt: string;
+    hasFile: boolean;
+  } | null;
+}
+
+export interface PartnerRequestDetail extends VerificationSummary {
+  notes: string | null;
+  outcome: VerificationOutcome | null;
+  summary: string | null;
+  findings: VerificationFinding[] | null;
+  inspectedAt: string | null;
+  startedAt: string | null;
+  hasFile: boolean;
+  checks: Array<{ kind: FindingKind; label: string }>;
+  landRecords: { automated: boolean; provider: string | null; guidance: string };
+  property: VerificationSummary["listing"]["property"] & {
+    titleReference: string | null;
+    latitude: number | null;
+    longitude: number | null;
+    landlord: { firstName: string; lastName: string };
+  };
+}
+
+export interface VerificationCheckout extends MarketplaceCheckout {
+  verificationRequestId: string;
+  verificationReference: string;
 }

@@ -14,7 +14,7 @@ import {
   UserRole,
 } from "@prisma/client";
 import bcrypt from "bcryptjs";
-import { sampleLandPhotosFor, samplePhotosFor } from "./samplePhotos.js";
+import { DEMO_DOCUMENT_ID, sampleLandPhotosFor, samplePhotosFor } from "./samplePhotos.js";
 
 export const SAMPLE_PASSWORD = "Lettr@2024!";
 
@@ -27,6 +27,7 @@ export const SAMPLE_IDS = {
   chidi: "demo-tenant-chidi",
   bisi: "demo-agent-bisi",
   zuma: "demo-developer-zuma",
+  partner: "demo-partner-folake",
 } as const;
 
 /** Number of sample rentals; sale and land listings follow them. */
@@ -39,7 +40,8 @@ export async function seedSampleData(prisma: PrismaClient) {
   console.info("🌱 Starting Lettr database seed (this deletes ALL existing data)...");
 
   // Every other table depends on users, so this one statement empties them all at once.
-  await prisma.$executeRaw`TRUNCATE TABLE "users" CASCADE`;
+  // Partner firms are the one table users point at rather than the other way round.
+  await prisma.$executeRaw`TRUNCATE TABLE "users", "verification_partners" CASCADE`;
 
   const defaultPassword = await bcrypt.hash(SAMPLE_PASSWORD, 12);
 
@@ -669,6 +671,7 @@ export async function seedSampleData(prisma: PrismaClient) {
   console.info("✅ Created sample reviews");
 
   await seedMarketplaceSamples(prisma, defaultPassword, landlord2.id);
+  await seedVerificationSamples(prisma, defaultPassword);
 }
 
 /** Stage B: an agent, a developer, and sale and land listings. */
@@ -901,4 +904,165 @@ async function seedMarketplaceSamples(prisma: PrismaClient, passwordHash: string
     }
     console.info(`✅ Created sale listing ${j + 1}/${samples.length}: ${data.title}`);
   }
+}
+
+/**
+ * Stage C: two partner firms, a partner sign-in, and verification requests at three
+ * stages (to assign, with the partner, and completed) so each role has something to do.
+ */
+async function seedVerificationSamples(prisma: PrismaClient, passwordHash: string) {
+  const day = 24 * 60 * 60 * 1000;
+  const now = Date.now();
+  const lawyers = await prisma.verificationPartner.create({
+    data: {
+      id: "demo-partner-lawyers",
+      name: "Okafor & Bello Legal (sample)",
+      kind: "LAWYER",
+      licenceNumber: "NBA/LAG/0000 (sample)",
+      regulator: "NBA",
+      states: ["Lagos", "Ogun", "FCT"],
+      contactEmail: "partners@lettr-test.com",
+      notes: "Sample firm for the demo. Not a real practice.",
+    },
+  });
+  const surveyors = await prisma.verificationPartner.create({
+    data: {
+      id: "demo-partner-surveyors",
+      name: "Coastline Surveys (sample)",
+      kind: "SURVEYOR",
+      licenceNumber: "SURCON/R/0000 (sample)",
+      regulator: "SURCON",
+      states: ["Lagos", "Ogun"],
+      contactEmail: "surveys@lettr-test.com",
+      notes: "Sample firm for the demo. Not a real practice.",
+    },
+  });
+  await prisma.user.create({
+    data: {
+      id: SAMPLE_IDS.partner,
+      email: "folake@lettr-test.com",
+      passwordHash,
+      role: UserRole.PARTNER,
+      firstName: "Folake",
+      lastName: "Okafor",
+      isEmailVerified: true,
+      partnerId: lawyers.id,
+    },
+  });
+  await prisma.user.create({
+    data: { id: "demo-partner-dayo", email: "dayo@lettr-test.com", passwordHash, role: UserRole.PARTNER, firstName: "Dayo", lastName: "Bello", isEmailVerified: true, partnerId: surveyors.id },
+  });
+
+  const land = await prisma.listing.findMany({
+    where: { dealType: "SALE", status: "ACTIVE", property: { propertyType: "LAND" } },
+    select: { id: true, propertyId: true },
+    orderBy: { id: "asc" },
+  });
+  const homes = await prisma.listing.findFirst({ where: { dealType: "SALE", status: "ACTIVE", property: { propertyType: { not: "LAND" } } }, select: { id: true } });
+  if (land.length < 2 || !homes) return;
+
+  async function paid(n: number, listingId: string, userId: string, pkg: "TITLE_SEARCH" | "SURVEY_CHECK", price: number, paidDaysAgo: number) {
+    const reference = `LTR-MP-DEMOVERIFY${String(n).padStart(4, "0")}`;
+    const payment = await prisma.marketplacePayment.create({
+      data: {
+        userId,
+        purpose: "VERIFICATION_REPORT",
+        status: "SUCCEEDED",
+        amount: price,
+        description: `${pkg === "TITLE_SEARCH" ? "Title search" : "Survey check"} (sample)`,
+        listingId,
+        reference,
+        paidAt: new Date(now - paidDaysAgo * day),
+        paystackData: { simulated: true },
+      },
+    });
+    return { paymentId: payment.id, paidAt: payment.paidAt };
+  }
+
+  // 1. Paid and waiting for an admin to assign a firm.
+  await prisma.verificationRequest.create({
+    data: {
+      reference: "VR-DEMO01",
+      package: "TITLE_SEARCH",
+      status: "PAID",
+      listingId: homes.id,
+      requestedById: SAMPLE_IDS.ngozi,
+      requesterIsLister: false,
+      price: 50_000,
+      partnerFee: 35_000,
+      notes: "The seller showed me a Governor's Consent in the name of Mr Adewale (sample note).",
+      ...(await paid(1, homes.id, SAMPLE_IDS.ngozi, "TITLE_SEARCH", 50_000, 1)),
+    },
+  });
+
+  // 2. With the law firm, in progress: the partner demo account has this to finish.
+  await prisma.verificationRequest.create({
+    data: {
+      reference: "VR-DEMO02",
+      package: "TITLE_SEARCH",
+      status: "IN_PROGRESS",
+      listingId: land[0]!.id,
+      requestedById: SAMPLE_IDS.tunde,
+      requesterIsLister: false,
+      price: 50_000,
+      partnerFee: 35_000,
+      partnerId: lawyers.id,
+      assignedAt: new Date(now - 2 * day),
+      startedAt: new Date(now - 1 * day),
+      dueAt: new Date(now + 5 * day),
+      ...(await paid(2, land[0]!.id, SAMPLE_IDS.tunde, "TITLE_SEARCH", 50_000, 3)),
+    },
+  });
+
+  // 3. Completed survey check: Tunde can read the report; it stays private to him.
+  const findings = [
+    {
+      kind: "LAND_SURVEY",
+      result: "CONFIRMED",
+      note: "Survey plan charted at the Office of the Surveyor-General. The coordinates match the plan and the land is free from government acquisition (sample finding).",
+      reference: "CHART-SAMPLE-0193",
+    },
+  ];
+  const completedAt = new Date(now - 1 * day);
+  const done = await prisma.verificationRequest.create({
+    data: {
+      reference: "VR-DEMO03",
+      package: "SURVEY_CHECK",
+      status: "COMPLETED",
+      listingId: land[1]!.id,
+      requestedById: SAMPLE_IDS.tunde,
+      requesterIsLister: false,
+      price: 60_000,
+      partnerFee: 42_000,
+      partnerId: surveyors.id,
+      assignedAt: new Date(now - 9 * day),
+      startedAt: new Date(now - 8 * day),
+      dueAt: new Date(now + 1 * day),
+      outcome: "CLEAR",
+      summary: "The survey plan charts correctly and the land is not under government acquisition.",
+      findings,
+      reportFileId: DEMO_DOCUMENT_ID,
+      submittedAt: new Date(now - 2 * day),
+      submittedById: "demo-partner-dayo",
+      reviewedById: SAMPLE_IDS.admin,
+      completedAt,
+      ...(await paid(3, land[1]!.id, SAMPLE_IDS.tunde, "SURVEY_CHECK", 60_000, 10)),
+    },
+  });
+  await prisma.verificationCheck.create({
+    data: {
+      kind: "LAND_SURVEY",
+      status: "PASSED",
+      propertyId: land[1]!.propertyId,
+      provider: surveyors.name,
+      summary: `Survey plan charting confirmed by ${surveyors.name} (SURCON) on ${completedAt.toDateString()}`,
+      findings: findings[0],
+      requestId: done.id,
+      isPublic: false,
+      performedById: SAMPLE_IDS.admin,
+      completedAt,
+      expiresAt: new Date(completedAt.getTime() + 180 * day),
+    },
+  });
+  console.info("✅ Created verification partners and sample requests");
 }

@@ -4,17 +4,17 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
-type Role = "tenant" | "landlord" | "admin";
+type Role = "tenant" | "landlord" | "admin" | "partner";
 
-const HOME: Record<Role, string> = { tenant: "/dashboard", landlord: "/landlord/dashboard", admin: "/admin" };
+const HOME: Record<Role, string> = { tenant: "/dashboard", landlord: "/landlord/dashboard", admin: "/admin", partner: "/partner" };
 
 /** Areas only one role may use; anything else listed in `matcher` needs any signed-in user. */
 const ROLE_AREAS: Array<{ prefix: string; role: Role }> = [
   { prefix: "/dashboard", role: "tenant" },
   { prefix: "/pay", role: "tenant" },
-  { prefix: "/checkout", role: "landlord" },
   { prefix: "/landlord", role: "landlord" },
   { prefix: "/admin", role: "admin" },
+  { prefix: "/partner", role: "partner" },
 ];
 
 const AUTH_PAGES = ["/auth/login", "/auth/signup"];
@@ -49,6 +49,8 @@ export const config = {
     "/settings/:path*",
     "/pay/:path*",
     "/checkout/:path*",
+    "/verifications/:path*",
+    "/partner/:path*",
     "/auth/login",
     "/auth/signup",
   ],

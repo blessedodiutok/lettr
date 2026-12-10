@@ -41,6 +41,7 @@ export async function findUserWithProfile(id: string) {
       createdAt: true,
       landlordProfile: true,
       tenantProfile: true,
+      partner: { select: { id: true, name: true, kind: true } },
     },
   });
 }

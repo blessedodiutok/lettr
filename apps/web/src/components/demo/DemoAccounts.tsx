@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, Home, ShieldCheck } from "lucide-react";
+import { Building2, FileSearch, Home, ShieldCheck } from "lucide-react";
 import { useDemoLogin, type DemoPersona } from "../../hooks/useDemo";
 import { cn } from "../../lib/cn";
 
@@ -8,13 +8,14 @@ const ACCOUNTS: Array<{ persona: DemoPersona; title: string; person: string; bod
   { persona: "tenant", title: "Tenant", person: "Tunde Bakare", body: "Has an offer to accept, keys to confirm and an inspection to attend.", icon: Home },
   { persona: "landlord", title: "Landlord", person: "Emeka Okonkwo", body: "Has an agreement to sign, a new enquiry and payouts to track.", icon: Building2 },
   { persona: "admin", title: "Admin", person: "Lettr Admin", body: "Has an ID to check, a dispute to settle and an audit log to read.", icon: ShieldCheck },
+  { persona: "partner", title: "Verification partner", person: "Folake Okafor", body: "A lawyer with a land title search to finish and report on.", icon: FileSearch },
 ];
 
 /** One-click sign-in. `stacked` is for narrow columns such as the login page. */
 export function DemoAccounts({ stacked = false }: { stacked?: boolean }) {
   const login = useDemoLogin();
   return (
-    <ul className={cn("grid gap-3", !stacked && "sm:grid-cols-3")}>
+    <ul className={cn("grid gap-3", !stacked && "sm:grid-cols-2 lg:grid-cols-4")}>
       {ACCOUNTS.map(({ persona, title, person, body, icon: Icon }) => (
         <li key={persona} className="min-w-0">
           <button

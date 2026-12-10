@@ -43,7 +43,7 @@ function audit(
 // ── Overview ──────────────────────────────────────────────────────────────
 
 export async function getOverview() {
-  const [users, listings, verifications, disputes, escrow, payoutIssues, released, byDeal, openReports, revenue, featured, openChecks] = await Promise.all([
+  const [users, listings, verifications, disputes, escrow, payoutIssues, released, byDeal, openReports, revenue, featured, openChecks, requests, overdue] = await Promise.all([
     prisma.user.groupBy({ by: ["role"], _count: { _all: true } }),
     prisma.listing.groupBy({ by: ["status"], _count: { _all: true } }),
     prisma.verificationDocument.count({ where: { status: "PENDING_REVIEW" } }),
@@ -56,6 +56,8 @@ export async function getOverview() {
     prisma.marketplacePayment.groupBy({ by: ["purpose"], where: { status: "SUCCEEDED" }, _sum: { amount: true }, _count: { _all: true } }),
     prisma.listing.count({ where: { status: "ACTIVE", promotedUntil: { gt: new Date() } } }),
     prisma.verificationCheck.count({ where: { status: { in: ["REQUESTED", "IN_PROGRESS"] } } }),
+    prisma.verificationRequest.groupBy({ by: ["status"], where: { status: { in: ["PAID", "ASSIGNED", "IN_PROGRESS", "REPORT_SUBMITTED"] } }, _count: { _all: true } }),
+    prisma.verificationRequest.count({ where: { status: { in: ["ASSIGNED", "IN_PROGRESS"] }, dueAt: { lt: new Date() } } }),
   ]);
   return {
     users: Object.fromEntries(users.map((row) => [row.role, row._count._all])),
@@ -75,6 +77,12 @@ export async function getOverview() {
       openReports,
       featuredNow: featured,
       openChecks,
+      verificationRequests: {
+        toAssign: requests.find((row) => row.status === "PAID")?._count._all ?? 0,
+        withPartners: requests.filter((row) => row.status === "ASSIGNED" || row.status === "IN_PROGRESS").reduce((sum, row) => sum + row._count._all, 0),
+        toReview: requests.find((row) => row.status === "REPORT_SUBMITTED")?._count._all ?? 0,
+        overdue,
+      },
       revenue: Object.fromEntries(revenue.map((row) => [row.purpose, { count: row._count._all, total: row._sum.amount?.toNumber() ?? 0 }])),
     },
   };

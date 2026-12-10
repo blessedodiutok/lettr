@@ -5,7 +5,7 @@ import type { UserRole } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { invalidateAccountCache } from "../middleware/auth.js";
 import { generateOtp, randomId, signAccessToken } from "../lib/jwt.js";
-import { otpEmail, passwordResetEmail, sendEmail, sendEmailSafely, webUrl, welcomeEmail } from "../lib/mailer.js";
+import { otpEmail, partnerInviteEmail, passwordResetEmail, sendEmail, sendEmailSafely, webUrl, welcomeEmail } from "../lib/mailer.js";
 import { checkOtp, getStore, setOtp } from "../lib/redis.js";
 import { createSession, revokeAllSessions, revokeSessionByToken, rotateSession } from "../lib/sessions.js";
 import { createError } from "../middleware/errorHandler.js";
@@ -174,6 +174,16 @@ export async function forgotPassword(email: string) {
     await sendEmail({ to: user.email, ...passwordResetEmail(user.firstName, url) });
   }
   return { message: "If an account uses that email, we've sent a link to reset the password." };
+}
+
+const PARTNER_INVITE_TTL_SECONDS = 7 * 24 * 60 * 60;
+
+/** Emails a new partner user a link to choose their password. Uses the reset-password flow. */
+export async function sendPartnerInvite(user: { id: string; email: string; firstName: string }, partnerName: string) {
+  const token = randomId(32);
+  await getStore().set(`password-reset:${token}`, user.id, PARTNER_INVITE_TTL_SECONDS);
+  const url = webUrl(`/auth/reset-password?token=${token}`);
+  await sendEmail({ to: user.email, ...partnerInviteEmail(user.firstName, partnerName, url) });
 }
 
 export async function resetPassword(token: string, password: string) {

@@ -17,6 +17,7 @@ enum UserRole {
   LANDLORD
   TENANT
   ADMIN
+  PARTNER // Staff of a verification partner firm (Stage C)
 }
 
 enum PropertyType {
@@ -273,35 +274,40 @@ model User {
   updatedAt       DateTime  @updatedAt
 
   // Relations
-  landlordProfile     LandlordProfile?
-  tenantProfile       TenantProfile?
-  listings            Listing[]              @relation("LandlordListings")
-  inquiriesAsTenant   Inquiry[]              @relation("TenantInquiries")
-  inquiriesAsLandlord Inquiry[]              @relation("LandlordInquiries")
-  tenanciesAsTenant   TenancyAgreement[]     @relation("TenantTenancies")
-  tenanciesAsLandlord TenancyAgreement[]     @relation("LandlordTenancies")
-  payments            Payment[]
-  reviewsGiven        Review[]               @relation("ReviewsGiven")
-  reviewsReceived     Review[]               @relation("ReviewsReceived")
-  savedListings       SavedListing[]
-  notifications       Notification[]
-  verificationDocs    VerificationDocument[]
-  documentsReviewed   VerificationDocument[] @relation("VerificationReviewer")
-  messages            Message[]
-  disputesOpened      PaymentDispute[]       @relation("DisputeOpenedBy")
-  disputesResolved    PaymentDispute[]       @relation("DisputeResolvedBy")
-  maintenanceRequests MaintenanceRequest[]
-  properties          Property[]             @relation("LandlordProperties")
-  adminActions        AdminAction[]
-  marketplacePayments MarketplacePayment[]
-  promotionsBought    Promotion[]
-  listingReports      ListingReport[]        @relation("ListingReporter")
-  reportsResolved     ListingReport[]        @relation("ListingReportResolver")
-  verificationChecks  VerificationCheck[]    @relation("VerificationCheckSubject")
-  checksPerformed     VerificationCheck[]    @relation("VerificationCheckPerformer")
+  landlordProfile       LandlordProfile?
+  tenantProfile         TenantProfile?
+  listings              Listing[]              @relation("LandlordListings")
+  inquiriesAsTenant     Inquiry[]              @relation("TenantInquiries")
+  inquiriesAsLandlord   Inquiry[]              @relation("LandlordInquiries")
+  tenanciesAsTenant     TenancyAgreement[]     @relation("TenantTenancies")
+  tenanciesAsLandlord   TenancyAgreement[]     @relation("LandlordTenancies")
+  payments              Payment[]
+  reviewsGiven          Review[]               @relation("ReviewsGiven")
+  reviewsReceived       Review[]               @relation("ReviewsReceived")
+  savedListings         SavedListing[]
+  notifications         Notification[]
+  verificationDocs      VerificationDocument[]
+  documentsReviewed     VerificationDocument[] @relation("VerificationReviewer")
+  messages              Message[]
+  disputesOpened        PaymentDispute[]       @relation("DisputeOpenedBy")
+  disputesResolved      PaymentDispute[]       @relation("DisputeResolvedBy")
+  maintenanceRequests   MaintenanceRequest[]
+  properties            Property[]             @relation("LandlordProperties")
+  adminActions          AdminAction[]
+  marketplacePayments   MarketplacePayment[]
+  promotionsBought      Promotion[]
+  listingReports        ListingReport[]        @relation("ListingReporter")
+  reportsResolved       ListingReport[]        @relation("ListingReportResolver")
+  verificationChecks    VerificationCheck[]    @relation("VerificationCheckSubject")
+  checksPerformed       VerificationCheck[]    @relation("VerificationCheckPerformer")
+  partnerId             String? // Set for PARTNER users: the firm they work for
+  partner               VerificationPartner?   @relation(fields: [partnerId], references: [id], onDelete: SetNull, map: "fk_user_partner")
+  verificationsOrdered  VerificationRequest[]  @relation("VerificationRequester")
+  verificationsReviewed VerificationRequest[]  @relation("VerificationReviewer")
 
   @@index([email])
   @@index([role])
+  @@index([partnerId])
   @@map("users")
 }
 
@@ -457,37 +463,37 @@ model Amenity {
 // ─────────────────────────────────────────────
 
 model Listing {
-  id                     String               @id @default(cuid())
+  id                     String                @id @default(cuid())
   propertyId             String
-  property               Property             @relation(fields: [propertyId], references: [id], onDelete: Restrict, map: "fk_listing_property")
+  property               Property              @relation(fields: [propertyId], references: [id], onDelete: Restrict, map: "fk_listing_property")
   landlordId             String
-  landlord               User                 @relation("LandlordListings", fields: [landlordId], references: [id], onDelete: Restrict, map: "fk_listing_landlord")
-  status                 ListingStatus        @default(DRAFT)
-  dealType               DealType             @default(RENT)
+  landlord               User                  @relation("LandlordListings", fields: [landlordId], references: [id], onDelete: Restrict, map: "fk_listing_landlord")
+  status                 ListingStatus         @default(DRAFT)
+  dealType               DealType              @default(RENT)
   // Headline price in Naira: the annual rent for RENT, the asking price for SALE.
   // A database CHECK keeps price equal to annualRent for every rental.
-  price                  Decimal              @db.Decimal(14, 2)
-  isPriceNegotiable      Boolean              @default(false)
-  annualRent             Decimal?             @db.Decimal(14, 2) // In Naira, always annual. Required for RENT (database CHECK)
-  cautionFee             Decimal?             @db.Decimal(14, 2) // Refundable deposit. Required for RENT (database CHECK)
-  agencyFee              Decimal              @default(0) @db.Decimal(14, 2)
-  serviceCharge          Decimal              @default(0) @db.Decimal(14, 2)
-  legalFee               Decimal              @default(0) @db.Decimal(14, 2)
+  price                  Decimal               @db.Decimal(14, 2)
+  isPriceNegotiable      Boolean               @default(false)
+  annualRent             Decimal?              @db.Decimal(14, 2) // In Naira, always annual. Required for RENT (database CHECK)
+  cautionFee             Decimal?              @db.Decimal(14, 2) // Refundable deposit. Required for RENT (database CHECK)
+  agencyFee              Decimal               @default(0) @db.Decimal(14, 2)
+  serviceCharge          Decimal               @default(0) @db.Decimal(14, 2)
+  legalFee               Decimal               @default(0) @db.Decimal(14, 2)
   availableFrom          DateTime
-  minimumLeaseTerm       Int                  @default(12) // Months
+  minimumLeaseTerm       Int                   @default(12) // Months
   maximumOccupants       Int?
-  petsAllowed            Boolean              @default(false)
-  smokingAllowed         Boolean              @default(false)
-  viewCount              Int                  @default(0)
+  petsAllowed            Boolean               @default(false)
+  smokingAllowed         Boolean               @default(false)
+  viewCount              Int                   @default(0)
   publishedAt            DateTime?
   takenAt                DateTime?
   expiresAt              DateTime? // End of a paid sale-listing period; rentals don't expire
   promotedUntil          DateTime? // Featured until this time (latest active promotion)
-  moderationFlags        String[]             @default([]) // Automatic checks that matched, e.g. SCAM_PHRASE
+  moderationFlags        String[]              @default([]) // Automatic checks that matched, e.g. SCAM_PHRASE
   authorityConfirmedAt   DateTime? // Lister confirmed they own the property or may market it
   // Tenant screening requirements
-  requiresEmployment     Boolean              @default(false)
-  requiresGuarantor      Boolean              @default(false)
+  requiresEmployment     Boolean               @default(false)
+  requiresGuarantor      Boolean               @default(false)
   additionalRequirements String?
   inquiries              Inquiry[]
   tenancyAgreements      TenancyAgreement[]
@@ -497,8 +503,9 @@ model Listing {
   promotions             Promotion[]
   reports                ListingReport[]
   marketplacePayments    MarketplacePayment[]
-  createdAt              DateTime             @default(now())
-  updatedAt              DateTime             @updatedAt
+  verificationRequests   VerificationRequest[]
+  createdAt              DateTime              @default(now())
+  updatedAt              DateTime              @updatedAt
 
   @@index([status])
   @@index([status, dealType, price])
@@ -879,25 +886,26 @@ model LandDetails {
 /// Payments for marketplace services (fees, promotions, later plans and reports).
 /// Rent stays in the Payment model with its escrow rules.
 model MarketplacePayment {
-  id                 String                   @id @default(cuid())
-  userId             String
-  user               User                     @relation(fields: [userId], references: [id], onDelete: Restrict, map: "fk_marketplace_payment_user")
-  purpose            PaymentPurpose
-  status             MarketplacePaymentStatus @default(PENDING)
-  amount             Decimal                  @db.Decimal(14, 2) // Naira
-  currency           String                   @default("NGN")
-  description        String
-  listingId          String?
-  listing            Listing?                 @relation(fields: [listingId], references: [id], onDelete: SetNull, map: "fk_marketplace_payment_listing")
-  reference          String                   @unique // Sent to Paystack as the transaction reference
-  paystackAccessCode String?
-  paystackData       Json? // Raw Paystack payload for audit
-  metadata           Json? // Purpose details, e.g. the promotion plan
-  paidAt             DateTime?
-  refundedAt         DateTime?
-  promotion          Promotion?
-  createdAt          DateTime                 @default(now())
-  updatedAt          DateTime                 @updatedAt
+  id                  String                   @id @default(cuid())
+  userId              String
+  user                User                     @relation(fields: [userId], references: [id], onDelete: Restrict, map: "fk_marketplace_payment_user")
+  purpose             PaymentPurpose
+  status              MarketplacePaymentStatus @default(PENDING)
+  amount              Decimal                  @db.Decimal(14, 2) // Naira
+  currency            String                   @default("NGN")
+  description         String
+  listingId           String?
+  listing             Listing?                 @relation(fields: [listingId], references: [id], onDelete: SetNull, map: "fk_marketplace_payment_listing")
+  reference           String                   @unique // Sent to Paystack as the transaction reference
+  paystackAccessCode  String?
+  paystackData        Json? // Raw Paystack payload for audit
+  metadata            Json? // Purpose details, e.g. the promotion plan
+  paidAt              DateTime?
+  refundedAt          DateTime?
+  promotion           Promotion?
+  verificationRequest VerificationRequest?
+  createdAt           DateTime                 @default(now())
+  updatedAt           DateTime                 @updatedAt
 
   @@index([userId])
   @@index([listingId])
@@ -961,6 +969,9 @@ model VerificationCheck {
   summary       String? // Public one-line result, e.g. "C of O sighted and matches the seller's name"
   findings      Json? // Private detail for admins and partners
   reportUrl     String? // Later: the partner's report
+  requestId     String? // Set when the check came from a paid verification request
+  request       VerificationRequest?    @relation(fields: [requestId], references: [id], onDelete: SetNull, map: "fk_check_request")
+  isPublic      Boolean                 @default(true) // A buyer's own report stays private to the buyer
   performedById String?
   performedBy   User?                   @relation("VerificationCheckPerformer", fields: [performedById], references: [id], onDelete: SetNull, map: "fk_check_performer")
   completedAt   DateTime?
@@ -971,5 +982,107 @@ model VerificationCheck {
   @@index([propertyId])
   @@index([userId])
   @@index([kind, status])
+  @@index([requestId])
   @@map("verification_checks")
+}
+
+// ─────────────────────────────────────────────
+// VERIFICATION PARTNERS AND REQUESTS (Stage C)
+// ─────────────────────────────────────────────
+
+enum PartnerKind {
+  LAWYER // Title and registry searches
+  SURVEYOR // Survey plans charted against state records
+  INSPECTOR // Site visits
+  REGISTRY_AGENT // Searches at a state land registry
+}
+
+enum VerificationPackage {
+  TITLE_SEARCH
+  SURVEY_CHECK
+  FULL_LAND_VERIFICATION
+}
+
+enum VerificationRequestStatus {
+  AWAITING_PAYMENT // Created at checkout; nothing happens until it's paid
+  PAID // Waiting for an admin to assign a partner
+  ASSIGNED // A partner firm has the work
+  IN_PROGRESS // The partner has started
+  REPORT_SUBMITTED // Waiting for Lettr to review the report
+  COMPLETED // Approved and released to the requester
+  CANCELLED // Stopped; a paid request is refunded
+}
+
+enum VerificationOutcome {
+  CLEAR
+  ISSUES_FOUND
+  UNABLE_TO_VERIFY
+}
+
+/// A licensed firm that does verification work for Lettr: lawyers, surveyors, inspectors.
+model VerificationPartner {
+  id            String                @id @default(cuid())
+  name          String
+  kind          PartnerKind
+  licenceNumber String // Professional or firm registration, e.g. SURCON or NBA number
+  regulator     String // Who issued it
+  states        String[] // States the firm works in
+  contactEmail  String
+  contactPhone  String?
+  isActive      Boolean               @default(true)
+  notes         String? // Private: agreement terms, contacts
+  members       User[]
+  requests      VerificationRequest[]
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  @@index([kind, isActive])
+  @@map("verification_partners")
+}
+
+/// A paid request to verify a sale or land listing's title, survey or site.
+/// Ordered by a buyer (private report) or by the lister (results can show on the listing).
+model VerificationRequest {
+  id                String                    @id @default(cuid())
+  reference         String                    @unique // Short code shown to people, e.g. VR-7K2M9Q
+  package           VerificationPackage
+  status            VerificationRequestStatus @default(AWAITING_PAYMENT)
+  listingId         String
+  listing           Listing                   @relation(fields: [listingId], references: [id], onDelete: Restrict, map: "fk_verification_request_listing")
+  requestedById     String
+  requestedBy       User                      @relation("VerificationRequester", fields: [requestedById], references: [id], onDelete: Restrict, map: "fk_verification_request_requester")
+  requesterIsLister Boolean // True when the lister ordered it; only then can results show publicly
+  notes             String? // From the requester to the partner
+  price             Decimal                   @db.Decimal(14, 2) // What the requester paid, in Naira
+  partnerFee        Decimal                   @db.Decimal(14, 2) // What Lettr owes the partner, in Naira
+  paymentId         String?                   @unique
+  payment           MarketplacePayment?       @relation(fields: [paymentId], references: [id], onDelete: SetNull, map: "fk_verification_request_payment")
+  partnerId         String?
+  partner           VerificationPartner?      @relation(fields: [partnerId], references: [id], onDelete: Restrict, map: "fk_verification_request_partner")
+  paidAt            DateTime?
+  assignedAt        DateTime?
+  dueAt             DateTime?
+  startedAt         DateTime?
+  outcome           VerificationOutcome?
+  summary           String? // The partner's one-line result
+  findings          Json? // [{ kind, result, note, reference }]
+  inspectedAt       DateTime?
+  reportFileId      String? // Private storage id of the signed report (PDF)
+  submittedAt       DateTime?
+  submittedById     String?
+  reviewNote        String? // Lettr's note back to the partner when a report is returned
+  reviewedById      String?
+  reviewedBy        User?                     @relation("VerificationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull, map: "fk_verification_request_reviewer")
+  completedAt       DateTime?
+  cancelledAt       DateTime?
+  cancelReason      String?
+  checks            VerificationCheck[]
+  createdAt         DateTime                  @default(now())
+  updatedAt         DateTime                  @updatedAt
+
+  @@index([status])
+  @@index([listingId])
+  @@index([requestedById])
+  @@index([partnerId, status])
+  @@map("verification_requests")
 }

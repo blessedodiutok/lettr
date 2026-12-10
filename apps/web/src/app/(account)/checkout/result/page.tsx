@@ -1,6 +1,6 @@
 "use client";
 
-// Where Paystack sends a lister back after paying a listing fee or for a promotion.
+// Where Paystack sends someone back after paying Lettr: a listing fee, a promotion or a verification.
 
 import { formatCurrency, formatDate } from "@lettr/utils";
 import { CircleCheck, CircleX, Loader2 } from "lucide-react";
@@ -43,13 +43,24 @@ function Result() {
       {done && p.purpose === "LISTING_FEE" && (
         <p className="mt-2 text-[15px] text-ink-2">Your listing is live, or will be as soon as Lettr has checked it. We&apos;ll let you know.</p>
       )}
+      {done && p.purpose === "VERIFICATION_REPORT" && p.verificationRequest && (
+        <p className="mt-2 text-[15px] text-ink-2">
+          Verification {p.verificationRequest.reference} is ordered. We&apos;ll assign a licensed partner and tell you when the report is ready.
+        </p>
+      )}
       {p.status === "REFUNDED" && <p className="mt-2 text-[15px] text-ink-2">We couldn&apos;t apply this payment, so it has been refunded in full.</p>}
       {waiting && <p className="mt-2 text-sm text-muted">This usually takes a few seconds. You can leave this page; we&apos;ll notify you.</p>}
       <p className="mt-4 text-xs text-muted">Reference {p.reference}</p>
       <div className="mt-6">
-        <Button asChild>
-          <Link href="/landlord/listings">Back to your listings</Link>
-        </Button>
+        {p.purpose === "VERIFICATION_REPORT" && p.verificationRequest ? (
+          <Button asChild>
+            <Link href={`/verifications/${p.verificationRequest.id}`}>Follow your verification</Link>
+          </Button>
+        ) : (
+          <Button asChild>
+            <Link href="/landlord/listings">Back to your listings</Link>
+          </Button>
+        )}
       </div>
     </Card>
   );

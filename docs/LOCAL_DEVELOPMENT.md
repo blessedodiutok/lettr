@@ -78,7 +78,8 @@ Every sample account uses the password `Lettr@2024!`:
 | Landlord (owner) | emeka@lettr-test.com, amaka@lettr-test.com | Rentals. Amaka also has a home for sale in Gwarinpa |
 | Agent | bisi@lettr-test.com (Adeyemi Realty) | A featured duplex for sale in Ajah, a plot in Ibeju-Lekki |
 | Developer | zuma@lettr-test.com (Zuma Estates) | A commercial plot in Lugbe with a passed title check |
-| Tenant or buyer | tunde@lettr-test.com, ngozi@lettr-test.com, chidi@lettr-test.com | Renting, enquiring about a sale, reporting |
+| Tenant or buyer | tunde@lettr-test.com, ngozi@lettr-test.com, chidi@lettr-test.com | Renting, enquiring about a sale, reporting. Tunde has a title search in progress and a completed survey report; Ngozi has a paid title search waiting to be assigned |
+| Verification partner | folake@lettr-test.com (Okafor & Bello Legal, sample), dayo@lettr-test.com (Coastline Surveys, sample) | The partner portal at /partner. Folake has a title search to finish |
 
 ## 6. Run the apps
 
@@ -125,6 +126,13 @@ To run one app: `pnpm --filter @lettr/api dev` or `pnpm --filter @lettr/web dev`
 1. As **bisi@**, click **Feature** on a live listing and pay for 7 days. **Check:** it appears in the Featured section.
 2. As **tunde@**, open one of Bisi's listings and click **Report this listing**.
 3. As **admin@**, open **Reports** and dismiss or act on it. **Check:** the decision appears in the audit log.
+
+### Verify land (Stage C)
+
+1. As **folake@**, open **Assigned work**, then VR-DEMO02. Upload any PDF, fill in both findings and a summary, and submit.
+2. As **admin@**, open **Land verification** and filter to *Report to review*. Open VR-DEMO02 and choose **Approve and release**. Then open VR-DEMO01, choose a firm and click **Assign**.
+3. As **tunde@**, open **Verifications**, then VR-DEMO02. **Check:** the report shows, and it says it's private.
+4. Still as **tunde@**, open a plot for sale, choose **Get this property verified**, order a package and complete the simulated payment. **Check:** the new request says "Finding a partner".
 
 ### Buy-side conversation
 

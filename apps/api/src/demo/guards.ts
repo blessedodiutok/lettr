@@ -15,6 +15,9 @@ const BLOCKED: Array<{ method: string; path: RegExp; message: string }> = [
   { method: "POST", path: /^\/api\/users\/me\/avatar$/, message: SHARED_ACCOUNT },
   { method: "PATCH", path: /^\/api\/admin\/users\/[^/]+$/, message: "Suspending accounts is off in this demo, because other visitors are using them." },
   { method: "POST", path: /^\/api\/notifications\/fcm-token$/, message: "Push notifications are off in this demo." },
+  // Partner firms and their sign-ins hold real contact details, and inviting a member sends email.
+  { method: "POST", path: /^\/api\/admin\/partners(\/.*)?$/, message: "Adding partner firms and their staff is off in this demo. Use the sample firms." },
+  { method: "PATCH", path: /^\/api\/admin\/partners\/.+$/, message: "Partner firms can't be changed in this demo, because other visitors are using them." },
   // Real payment providers can't reach the demo: every charge is simulated.
   { method: "POST", path: /^\/api\/payments\/webhook$/, message: "Not found" },
 ];

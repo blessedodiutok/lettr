@@ -81,6 +81,31 @@ There is no down migration. If one were ever needed:
 
 PostgreSQL cannot remove enum values, so `PENDING_REVIEW`, `EXPIRED` and `LAND` would stay. Back up first.
 
+## Stage C migration: `20261210120000_stage_c_verification`
+
+- **Enums:**
+  - `PartnerKind`: `LAWYER`, `SURVEYOR`, `INSPECTOR`, `REGISTRY_AGENT`.
+  - `VerificationPackage`.
+  - `VerificationRequestStatus`: `AWAITING_PAYMENT` → `PAID` → `ASSIGNED` → `IN_PROGRESS` → `REPORT_SUBMITTED` → `COMPLETED`, or `CANCELLED`.
+  - `VerificationOutcome`.
+  - `UserRole` gains `PARTNER`.
+- **`verification_partners`:** firm name, kind, licence number and regulator, the states it works in, contact details, `isActive`, and private notes.
+- **`verification_requests`:**
+  - The basics: reference (`VR-XXXXXX`), package, status, listing, requester, whether the requester is the lister, price and partner fee.
+  - Links: the payment (unique) and the partner.
+  - Report fields: outcome, summary, findings (JSON), the private file id, and review and cancellation fields.
+  - Timestamps for each step.
+- **Changed tables:**
+  - `users.partnerId`, which links a `PARTNER` user to their firm.
+  - `verification_checks.requestId`.
+  - `verification_checks.isPublic`. A buyer's report gives `false`.
+- **Constraints:**
+  - `chk_verification_request_amounts`: no negative money, and the partner fee is never more than the price.
+  - `chk_verification_request_partner`: from `ASSIGNED` onward a request has a partner.
+  - `chk_verification_request_report`: a submitted or completed report has an outcome, a summary and findings.
+  - Partial unique index `uq_verification_request_open`: one paid, open request per person, listing and package. A second payment fails to apply and is refunded.
+- **Rolling back:** drop the two new tables and the three new columns, then the enums. `PARTNER` can't be removed from `UserRole` in Postgres without recreating the type, but it is harmless if unused.
+
 ## Money
 
 Money columns are `DECIMAL(14,2)` in Naira. The API serialises them as numbers. Rent escrow lives in `payments`, and marketplace charges in `marketplace_payments`. The two never share rows, so escrow reports are unaffected by fees.

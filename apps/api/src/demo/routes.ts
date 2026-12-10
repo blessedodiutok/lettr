@@ -14,7 +14,7 @@ import { DEMO_ACCOUNTS, resetDemo, resetDemoThrottled } from "./reset.js";
 
 const router: Router = Router();
 
-const LoginSchema = z.object({ persona: z.enum(["tenant", "landlord", "admin"]) });
+const LoginSchema = z.object({ persona: z.enum(["tenant", "landlord", "admin", "partner"]) });
 
 const loginLimit = rateLimit({ name: "demo-login", windowSeconds: 60, max: 20, message: "Too many sign-ins. Wait a moment and try again." });
 

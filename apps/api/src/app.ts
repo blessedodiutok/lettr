@@ -23,11 +23,13 @@ import inquiriesRouter from "./routes/inquiries.js";
 import listingsRouter from "./routes/listings.js";
 import marketplaceRouter from "./routes/marketplace.js";
 import notificationsRouter from "./routes/notifications.js";
+import partnerRouter from "./routes/partner.js";
 import paymentsRouter from "./routes/payments.js";
 import reviewsRouter from "./routes/reviews.js";
 import tenancyRouter from "./routes/tenancy.js";
 import uploadsRouter from "./routes/uploads.js";
 import usersRouter from "./routes/users.js";
+import verificationRouter from "./routes/verification.js";
 
 export function createApp(): express.Application {
   const app = express();
@@ -95,6 +97,8 @@ export function createApp(): express.Application {
   app.use("/api/tenancy", tenancyRouter);
   app.use("/api/payments", paymentsRouter);
   app.use("/api/marketplace", marketplaceRouter);
+  app.use("/api/verification", verificationRouter);
+  app.use("/api/partner", partnerRouter);
   app.use("/api/uploads", uploadsRouter);
   app.use("/api/reviews", reviewsRouter);
   app.use("/api/notifications", notificationsRouter);

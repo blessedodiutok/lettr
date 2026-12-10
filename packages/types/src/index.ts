@@ -11,6 +11,7 @@ export enum UserRole {
   LANDLORD = 'LANDLORD',
   TENANT   = 'TENANT',
   ADMIN    = 'ADMIN',
+  PARTNER  = 'PARTNER', // Staff of a verification partner firm (Stage C)
 }
 
 export enum PropertyType {
@@ -115,6 +116,43 @@ export enum VerificationKind {
   REGISTRY_SEARCH     = 'REGISTRY_SEARCH',
   PHYSICAL_INSPECTION = 'PHYSICAL_INSPECTION',
   AGENT_REGISTRATION  = 'AGENT_REGISTRATION',
+}
+
+// Verification partners and paid verification requests (Stage C)
+
+export enum PartnerKind {
+  LAWYER         = 'LAWYER',          // Title and registry searches
+  SURVEYOR       = 'SURVEYOR',        // Survey plans charted against state records
+  INSPECTOR      = 'INSPECTOR',       // Site visits
+  REGISTRY_AGENT = 'REGISTRY_AGENT',  // Searches at a state land registry
+}
+
+export enum VerificationPackage {
+  TITLE_SEARCH           = 'TITLE_SEARCH',
+  SURVEY_CHECK           = 'SURVEY_CHECK',
+  FULL_LAND_VERIFICATION = 'FULL_LAND_VERIFICATION',
+}
+
+export enum VerificationRequestStatus {
+  AWAITING_PAYMENT = 'AWAITING_PAYMENT',
+  PAID             = 'PAID',
+  ASSIGNED         = 'ASSIGNED',
+  IN_PROGRESS      = 'IN_PROGRESS',
+  REPORT_SUBMITTED = 'REPORT_SUBMITTED',
+  COMPLETED        = 'COMPLETED',
+  CANCELLED        = 'CANCELLED',
+}
+
+export enum VerificationOutcome {
+  CLEAR            = 'CLEAR',
+  ISSUES_FOUND     = 'ISSUES_FOUND',
+  UNABLE_TO_VERIFY = 'UNABLE_TO_VERIFY',
+}
+
+export enum FindingResult {
+  CONFIRMED  = 'CONFIRMED',
+  PROBLEM    = 'PROBLEM',
+  NOT_CHECKED = 'NOT_CHECKED',
 }
 
 export enum PaymentStatus {

@@ -94,16 +94,24 @@ Admins work from four places:
 
 Every admin decision is written to the audit log.
 
-## Verification checks (groundwork for Stage C)
+## Verification checks
 
-`verification_checks` records a check on a property or a person: `IDENTITY`, `OWNERSHIP`, `TITLE_DOCUMENT`, `LAND_SURVEY`, `REGISTRY_SEARCH`, `PHYSICAL_INSPECTION` or `AGENT_REGISTRATION`. Each has a status, a provider (default `LETTR`), a summary and optional findings. Today an admin enters checks by hand. Stage C would have partner surveyors and lawyers fill them in, and sell the result as a `VERIFICATION_REPORT`.
+`verification_checks` records a check on a property or a person. The kinds are `IDENTITY`, `OWNERSHIP`, `TITLE_DOCUMENT`, `LAND_SURVEY`, `REGISTRY_SEARCH`, `PHYSICAL_INSPECTION` and `AGENT_REGISTRATION`. Each check has a status, a provider (default `LETTR`), a summary and optional findings.
+
+Admins can enter checks by hand. Since Stage C, checks are also created when a paid verification report is approved:
+
+- Buyers and listers order a title search, a survey check or a full land verification on any sale listing.
+- A licensed partner firm does the work and files the report.
+- Lettr reviews the report before releasing it.
+
+A buyer's report stays private to them. A lister's confirmed findings show on the listing as one line. See [stages/STAGE_C.md](stages/STAGE_C.md).
 
 **A recorded check is not a legal search or a guarantee of title.** The listing page says so.
 
 ## What Stage B doesn't do
 
 - Take or hold any purchase money, deposit or escrow for a sale.
-- Agent or developer subscriptions, or paid verification reports. The data model has room for them.
+- Agent or developer subscriptions. The data model has room for them. Paid verification reports arrived in Stage C.
 - Check CAC numbers, licences or title documents automatically.
 - Listing a property for sale from the mobile app. The app browses Rent, Buy and Land, shows sale details and the buyer safety notice, and lets buyers report a listing; listers use the website.
 

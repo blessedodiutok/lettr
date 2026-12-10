@@ -7,6 +7,7 @@ const prisma = {
   listing: { count: vi.fn(), findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
   marketplacePayment: { findUnique: vi.fn(), findUniqueOrThrow: vi.fn(), updateMany: vi.fn(), update: vi.fn(), create: vi.fn() },
   promotion: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+  verificationRequest: { findUnique: vi.fn(), updateMany: vi.fn() },
   listingReport: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), groupBy: vi.fn() },
   user: { findMany: vi.fn(), findUniqueOrThrow: vi.fn() },
   $transaction: vi.fn(async (ops: unknown) => (Array.isArray(ops) ? Promise.all(ops) : ops)),

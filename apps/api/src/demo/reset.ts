@@ -25,6 +25,7 @@ export const DEMO_ACCOUNTS = {
   tenant: "tunde@lettr-test.com",
   landlord: "emeka@lettr-test.com",
   admin: "admin@lettr-test.com",
+  partner: "folake@lettr-test.com",
 } as const;
 
 async function startConversation(listingIndex: number, tenantId: string, landlordId: string, opening: string, reply?: string) {
