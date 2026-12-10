@@ -3,6 +3,8 @@
 // that fail, and report holds. See setup.ts for how to run these.
 
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type * as PaystackModule from "../lib/paystack.js";
+import type { prisma as PrismaClientInstance } from "../lib/prisma.js";
 import { configureIntegrationEnv, Fixtures, integrationUrl } from "./setup.js";
 
 configureIntegrationEnv();
@@ -10,7 +12,7 @@ configureIntegrationEnv();
 // Paystack is simulated (no secret key). Refunds can be made to fail on demand.
 const refundBehaviour = vi.hoisted(() => ({ fail: false }));
 vi.mock("../lib/paystack.js", async (importOriginal) => {
-  const original = await importOriginal<typeof import("../lib/paystack.js")>();
+  const original = await importOriginal<typeof PaystackModule>();
   return {
     ...original,
     refundTransaction: async (...args: Parameters<typeof original.refundTransaction>) => {
@@ -24,7 +26,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const days = (from: Date | null | undefined, to: Date | null | undefined) => Math.round(((to?.getTime() ?? 0) - (from?.getTime() ?? 0)) / DAY);
 
 describe.skipIf(!integrationUrl)("marketplace on a real database", () => {
-  let prisma: typeof import("../lib/prisma.js").prisma;
+  let prisma: typeof PrismaClientInstance;
   let fx: Fixtures;
 
   beforeAll(async () => {
