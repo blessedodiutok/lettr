@@ -106,6 +106,10 @@ PostgreSQL cannot remove enum values, so `PENDING_REVIEW`, `EXPIRED` and `LAND` 
   - Partial unique index `uq_verification_request_open`: one paid, open request per person, listing and package. A second payment fails to apply and is refunded.
 - **Rolling back:** drop the two new tables and the three new columns, then the enums. `PARTNER` can't be removed from `UserRole` in Postgres without recreating the type, but it is harmless if unused.
 
+## Stage D migration: `20261211120000_stage_d_purchase_workflows` (research branch only)
+
+Four new tables (`purchase_offers`, `purchase_transactions`, `purchase_milestones`, `purchase_events`) and six enums. It is additive and exists only on `stage-d-purchase-workflows`. Details, constraints and rollback: [stages/STAGE_D.md](stages/STAGE_D.md#database-changes).
+
 ## Money
 
 Money columns are `DECIMAL(14,2)` in Naira. The API serialises them as numbers. Rent escrow lives in `payments`, and marketplace charges in `marketplace_payments`. The two never share rows, so escrow reports are unaffected by fees.

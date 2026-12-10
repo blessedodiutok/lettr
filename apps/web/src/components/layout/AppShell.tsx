@@ -39,6 +39,7 @@ import { Skeleton } from "../ui/display";
 import { Logo } from "./brand";
 import { NotificationBell, UserMenu } from "./UserMenu";
 import { IS_DEMO } from "../../lib/demo";
+import { PURCHASES_ENABLED } from "../../lib/features";
 
 interface NavItem {
   href: string;
@@ -58,6 +59,7 @@ const NAV: Record<Role, NavItem[]> = {
     { href: "/tenancies", label: "My rental", icon: FileSignature, tab: true },
     { href: "/dashboard/payments", label: "Payments", icon: Receipt },
     { href: "/verifications", label: "Verifications", icon: FileCheck2 },
+    ...(PURCHASES_ENABLED ? [{ href: "/purchases", label: "Purchases", icon: Handshake }] : []),
     { href: "/settings", label: "Settings", icon: Settings },
   ],
   LANDLORD: [
@@ -68,6 +70,7 @@ const NAV: Record<Role, NavItem[]> = {
     { href: "/landlord/payouts", label: "Payouts", icon: Banknote, tab: true },
     { href: "/landlord/verification", label: "Verification", icon: BadgeCheck },
     { href: "/verifications", label: "Land checks", icon: FileCheck2 },
+    ...(PURCHASES_ENABLED ? [{ href: "/purchases", label: "Offers and sales", icon: Handshake }] : []),
     { href: "/settings", label: "Settings", icon: Settings },
   ],
   ADMIN: [
@@ -80,6 +83,7 @@ const NAV: Record<Role, NavItem[]> = {
     { href: "/admin/marketplace", label: "Marketplace", icon: Store },
     { href: "/admin/verification-requests", label: "Land verification", icon: Landmark },
     { href: "/admin/partners", label: "Partners", icon: Handshake },
+    ...(PURCHASES_ENABLED ? [{ href: "/admin/purchases", label: "Purchases", icon: Handshake }] : []),
     { href: "/admin/checks", label: "Checks", icon: FileCheck2 },
     { href: "/admin/users", label: "Users", icon: Users, tab: true },
     { href: "/admin/audit", label: "Audit log", icon: ScrollText },

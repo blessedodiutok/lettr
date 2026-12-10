@@ -2,12 +2,13 @@
 // only one API instance does the work.
 
 import { addDays, formatAppointment, RENTAL_RULES } from "@lettr/utils";
-import { env } from "../config/env.js";
+import { env, purchasesEnabled } from "../config/env.js";
 import { statusAfterOfferEnds } from "../domain/inquiryRules.js";
 import { prisma } from "../lib/prisma.js";
 import { getStore, withLock } from "../lib/redis.js";
 import { notify } from "../services/notify.js";
 import { releaseEscrow } from "../services/payments.service.js";
+import { expireStale } from "../services/purchases.service.js";
 
 const INTERVAL_MS = 5 * 60 * 1000;
 const MAX_RELEASE_ATTEMPTS = 5;
@@ -200,6 +201,7 @@ export async function runScheduledTasks() {
       expireStaleInquiries,
       expireSaleListings,
       endPromotions,
+      ...(purchasesEnabled && { expireStalePurchases: () => expireStale() }),
     };
     for (const [name, task] of Object.entries(tasks)) {
       try {

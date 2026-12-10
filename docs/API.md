@@ -143,6 +143,10 @@ The other admin routes (verifications, users, disputes, payments, audit log) are
 | `POST /requests/:id/report-file` | Multipart `file`: a PDF or image, up to 5 MB |
 | `POST /requests/:id/report` | `{ outcome, summary, findings: [{ kind, result, note, reference? }], inspectedAt? }`. Needs one finding per check in the package, an outcome consistent with the findings, and the file uploaded first |
 
+## Purchases: `/api/purchases` (Stage D, research branch only)
+
+Offers, reservations and staged payments held by an escrow partner. These routes exist only on `stage-d-purchase-workflows` and answer 404 unless `PURCHASE_WORKFLOWS_ENABLED` is on. Full reference: [stages/STAGE_D.md](stages/STAGE_D.md#apis).
+
 ## Other routes
 
 These are unchanged by Stage B: `/api/auth` (signup, login, OTP, refresh, logout, password reset), `/api/tenancy`, `/api/uploads`, `/api/reviews`, `/api/notifications`, `/api/users`, `/api/health`, and `/api/demo` (demo mode only). The route files in `apps/api/src/routes/` are the full list.

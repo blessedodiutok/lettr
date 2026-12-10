@@ -193,6 +193,32 @@ const VERIFICATION_OUTCOME: Record<string, StatusMeta> = {
   UNABLE_TO_VERIFY: { label: "Couldn't verify", tone: "warn" },
 };
 
+const PURCHASE_OFFER_STATUS: Record<string, StatusMeta> = {
+  SUBMITTED: { label: "Awaiting seller", tone: "warn" },
+  COUNTERED: { label: "Counter-offer", tone: "info" },
+  ACCEPTED: { label: "Accepted", tone: "ok" },
+  REJECTED: { label: "Declined", tone: "neutral" },
+  WITHDRAWN: { label: "Withdrawn", tone: "neutral" },
+  EXPIRED: { label: "Expired", tone: "neutral" },
+};
+
+const PURCHASE_STATUS: Record<string, StatusMeta> = {
+  AWAITING_RESERVATION: { label: "Awaiting deposit", tone: "warn" },
+  RESERVED: { label: "Reserved", tone: "info" },
+  IN_PROGRESS: { label: "In progress", tone: "info" },
+  COMPLETED: { label: "Completed", tone: "ok" },
+  CANCELLED: { label: "Cancelled", tone: "neutral" },
+};
+
+const PURCHASE_MILESTONE_STATUS: Record<string, StatusMeta> = {
+  PENDING: { label: "To pay", tone: "neutral" },
+  FUNDED: { label: "Held in escrow", tone: "info" },
+  RELEASE_REQUESTED: { label: "Release requested", tone: "warn" },
+  RELEASED: { label: "Paid to seller", tone: "ok" },
+  REFUNDED: { label: "Refunded", tone: "neutral" },
+  CANCELLED: { label: "Cancelled", tone: "neutral" },
+};
+
 const STATUS_TABLES = {
   listing: LISTING_STATUS,
   inquiry: INQUIRY_STATUS,
@@ -204,6 +230,9 @@ const STATUS_TABLES = {
   check: CHECK_STATUS,
   verificationRequest: VERIFICATION_REQUEST_STATUS,
   verificationOutcome: VERIFICATION_OUTCOME,
+  purchaseOffer: PURCHASE_OFFER_STATUS,
+  purchase: PURCHASE_STATUS,
+  purchaseMilestone: PURCHASE_MILESTONE_STATUS,
 } as const;
 
 export type StatusKind = keyof typeof STATUS_TABLES;
@@ -305,6 +334,51 @@ export const VERIFICATION_RULES = {
   disclaimer:
     "A verification report records what a licensed partner found in official records and on site on the date shown. It is not a guarantee of title, and it does not replace your own lawyer's advice before you pay for property.",
 } as const;
+
+// ─────────────────────────────────────────────
+// PURCHASE WORKFLOWS (Stage D) — research only, behind PURCHASE_WORKFLOWS_ENABLED.
+// Figures are illustrative until a lawyer and the escrow partner set them.
+// ─────────────────────────────────────────────
+
+export type PurchasePlanKey = "RESERVE_AND_BALANCE" | "THREE_STAGES";
+
+export const PURCHASE_RULES = {
+  /** An offer the seller hasn't answered lapses after this many days. */
+  offerValidityDays: 7,
+  /** Offers below this share of the asking price are refused as unserious. */
+  minOfferShare: 0.5,
+  /** After acceptance, the buyer has this long to fund the reservation deposit into escrow. */
+  reservationFundingHours: 48,
+  /** A funded reservation holds the property off the market for this long while checks are done. */
+  reservationDays: 14,
+  /** Payment plans: each stage is a share of the agreed price, paid into the escrow partner's account. */
+  plans: {
+    RESERVE_AND_BALANCE: {
+      label: "Reservation deposit, then the balance",
+      stages: [
+        { kind: "RESERVATION_DEPOSIT", label: "Reservation deposit", share: 0.05, dueDays: 2 },
+        { kind: "BALANCE", label: "Balance on completion", share: 0.95, dueDays: 30 },
+      ],
+    },
+    THREE_STAGES: {
+      label: "Reservation, an instalment, then the balance",
+      stages: [
+        { kind: "RESERVATION_DEPOSIT", label: "Reservation deposit", share: 0.05, dueDays: 2 },
+        { kind: "INSTALMENT", label: "First instalment", share: 0.45, dueDays: 30 },
+        { kind: "BALANCE", label: "Balance on completion", share: 0.5, dueDays: 90 },
+      ],
+    },
+  } satisfies Record<PurchasePlanKey, { label: string; stages: ReadonlyArray<{ kind: "RESERVATION_DEPOSIT" | "INSTALMENT" | "BALANCE"; label: string; share: number; dueDays: number }> }>,
+  disclaimer:
+    "Research preview. Purchase money is paid to and held by a licensed escrow partner, never by Lettr. Nothing here is live: payments are simulated and no property changes hands.",
+} as const;
+
+/** Splits a price into whole-naira stage amounts that add up exactly to the price. */
+export function splitPrice(price: number, shares: readonly number[]): number[] {
+  const amounts = shares.map((share) => Math.floor(price * share));
+  amounts[amounts.length - 1]! += price - amounts.reduce((sum, amount) => sum + amount, 0);
+  return amounts;
+}
 
 /** "LAND" → "land"; every other property type is a home. */
 export function categoryOf(propertyType: string): "land" | "homes" {

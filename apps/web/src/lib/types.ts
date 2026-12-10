@@ -571,3 +571,101 @@ export interface VerificationCheckout extends MarketplaceCheckout {
   verificationRequestId: string;
   verificationReference: string;
 }
+
+// ── Purchases (Stage D, research preview) ─────────────────────────────────
+
+export type PurchaseFinancing = "CASH" | "MORTGAGE";
+export type PurchasePlanKey = "RESERVE_AND_BALANCE" | "THREE_STAGES";
+export type PurchaseOfferStatus = "SUBMITTED" | "COUNTERED" | "ACCEPTED" | "REJECTED" | "WITHDRAWN" | "EXPIRED";
+export type PurchaseStatus = "AWAITING_RESERVATION" | "RESERVED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
+export type PurchaseMilestoneStatus = "PENDING" | "FUNDED" | "RELEASE_REQUESTED" | "RELEASED" | "REFUNDED" | "CANCELLED";
+export type MortgageStatus = "NOT_STARTED" | "PREQUALIFIED" | "SUBMITTED" | "APPROVED" | "DECLINED";
+
+interface PurchaseParty {
+  id: string;
+  firstName: string;
+  lastName: string;
+}
+
+interface PurchaseListing {
+  id: string;
+  status: ListingStatus;
+  dealType: string;
+  price: number | null;
+  landlordId: string;
+  property: { title: string; lga: string; state: string; propertyType: string };
+}
+
+export interface PurchaseOffer {
+  id: string;
+  listingId: string;
+  buyerId: string;
+  sellerId: string;
+  amount: number;
+  counterAmount: number | null;
+  financing: PurchaseFinancing;
+  message: string | null;
+  status: PurchaseOfferStatus;
+  expiresAt: string;
+  respondedAt: string | null;
+  createdAt: string;
+  listing: PurchaseListing;
+  buyer: PurchaseParty;
+  seller: PurchaseParty;
+}
+
+export interface PurchaseMilestone {
+  id: string;
+  sequence: number;
+  kind: "RESERVATION_DEPOSIT" | "INSTALMENT" | "BALANCE";
+  label: string;
+  amount: number;
+  dueAt: string;
+  status: PurchaseMilestoneStatus;
+  fundedAt: string | null;
+  releaseRequestedAt: string | null;
+  releasedAt: string | null;
+  refundedAt: string | null;
+}
+
+export interface PurchaseTransaction {
+  id: string;
+  reference: string;
+  listingId: string;
+  buyerId: string;
+  sellerId: string;
+  agreedPrice: number;
+  plan: PurchasePlanKey;
+  financing: PurchaseFinancing;
+  status: PurchaseStatus;
+  escrowProvider: string;
+  escrowAccountRef: string | null;
+  trusteeProvider: string | null;
+  trusteeRef: string | null;
+  mortgageProvider: string | null;
+  mortgageRef: string | null;
+  mortgageStatus: MortgageStatus;
+  reservationDueAt: string;
+  reservedUntil: string | null;
+  completedAt: string | null;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  createdAt: string;
+  listing: PurchaseListing;
+  buyer: PurchaseParty;
+  seller: PurchaseParty;
+  milestones: PurchaseMilestone[];
+  offer: { id: string; amount: number; counterAmount: number | null; message: string | null };
+}
+
+export interface PurchaseDetail extends PurchaseTransaction {
+  events: Array<{ type: string; provider: string; createdAt: string }>;
+  simulated: boolean;
+  disclaimer: string;
+}
+
+export interface MyPurchases {
+  offers: PurchaseOffer[];
+  transactions: PurchaseTransaction[];
+  disclaimer: string;
+}

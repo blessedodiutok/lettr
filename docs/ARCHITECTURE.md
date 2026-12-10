@@ -119,6 +119,8 @@ Paystack is configured only through environment variables, never in code:
 - **`PAYSTACK_WEBHOOK_SECRET`** is ignored. It is still accepted so older configurations start, with a warning.
 - **`PAYSTACK_PUBLIC_KEY`** is accepted but unused. Checkout uses Paystack's hosted page, so no public key reaches the browser.
 
+Purchase workflows (Stage D, research branch only) are switched on with `PURCHASE_WORKFLOWS_ENABLED`, and their partners are chosen with `ESCROW_PROVIDER`, `TRUSTEE_PROVIDER` and `MORTGAGE_PROVIDER`. The API refuses to start with them on in a production deployment that isn't the demo. See [stages/STAGE_D.md](stages/STAGE_D.md).
+
 ## Demo mode
 
 On Vercel, `DEMO_MODE=true`:

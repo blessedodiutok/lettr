@@ -5,6 +5,7 @@ import {
   AssignVerificationSchema,
   CancelVerificationSchema,
   CreatePartnerSchema,
+  PurchaseQuerySchema,
   ReviewVerificationReportSchema,
   UpdatePartnerSchema,
   VerificationRequestQuerySchema,
@@ -23,6 +24,7 @@ import { Router } from "express";
 import * as controller from "../controllers/admin.controller.js";
 import * as marketplace from "../controllers/marketplace.controller.js";
 import * as verification from "../controllers/verification.controller.js";
+import * as purchases from "../controllers/purchases.controller.js";
 import { authenticate } from "../middleware/auth.js";
 import { requireRole } from "../middleware/roles.js";
 import { validate } from "../middleware/validate.js";
@@ -66,5 +68,8 @@ router.patch("/partners/:id", validate({ body: UpdatePartnerSchema }), verificat
 router.post("/partners/:id/members", validate({ body: AddPartnerMemberSchema }), verification.addMember);
 router.post("/partners/:id/members/:userId/invite", verification.resendInvite);
 router.patch("/partners/:id/members/:userId/deactivate", verification.deactivateMember);
+
+// Purchase workflows (Stage D, research only; 404 unless enabled). Cancelling uses POST /api/purchases/:id/cancel.
+router.get("/purchases", purchases.requireEnabled, validate({ query: PurchaseQuerySchema }), purchases.adminList);
 
 export default router;

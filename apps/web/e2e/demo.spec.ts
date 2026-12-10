@@ -254,6 +254,83 @@ test("land verification: a partner reports, Lettr approves, the buyer reads it a
   expect(problems).toEqual([]);
 });
 
+// Stage D research preview: only when the build has NEXT_PUBLIC_PURCHASE_WORKFLOWS=true and
+// the API has PURCHASE_WORKFLOWS_ENABLED with the simulated escrow partner.
+test("purchase (research preview): offer, counter, escrow stages, releases, sold", async ({ page, browser }) => {
+  test.skip(!process.env.E2E_PURCHASES, "Set E2E_PURCHASES=1 against a build with purchase workflows on");
+  const problems = watchForProblems(page);
+  const listing = /3-bedroom terrace house, Gwarinpa/;
+
+  // Buyer (the tenant persona) offers below the asking price.
+  await page.goto("/demo");
+  await page.getByRole("button", { name: /Continue as tenant/ }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.goto("/listings?dealType=SALE");
+  await page.getByRole("link", { name: listing }).first().click();
+  await page.getByRole("button", { name: "Make an offer" }).click();
+  await page.getByLabel("Your offer").fill("60000000");
+  await page.getByRole("dialog").getByRole("button", { name: "Send offer" }).click();
+  await expect(page.getByRole("link", { name: /is with the seller/ })).toBeVisible();
+
+  // Seller, in their own browser: counters.
+  const sellerContext = await browser.newContext();
+  const seller = await sellerContext.newPage();
+  const sellerProblems = watchForProblems(seller);
+  await seller.goto("/auth/login");
+  await seller.getByLabel("Email address").fill("amaka@lettr-test.com");
+  await seller.getByLabel("Password").fill("Lettr@2024!");
+  await seller.getByRole("button", { name: /^Log in$/ }).click();
+  await expect(seller).toHaveURL(/\/landlord\/dashboard$/);
+  await seller.goto("/purchases");
+  await expect(seller.getByText("From Tunde Bakare")).toBeVisible();
+  await seller.getByRole("button", { name: "Counter" }).click();
+  await seller.getByLabel("Your price").fill("62000000");
+  await seller.getByRole("dialog").getByRole("button", { name: "Send counter-offer" }).click();
+  await expect(seller.getByText("Counter-offer").first()).toBeVisible();
+
+  // Buyer accepts the counter-offer, then pays the deposit and the balance into escrow.
+  await page.goto("/purchases");
+  await page.getByRole("button", { name: "Accept counter-offer" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Agree and start the purchase" }).click();
+  await page.getByRole("link", { name: /PT-/ }).click();
+  await expect(page.getByText("Awaiting deposit").first()).toBeVisible();
+  await page.getByRole("button", { name: "Pay into escrow (simulated)" }).click();
+  await expect(page.getByText("Reserved").first()).toBeVisible();
+  await page.getByRole("button", { name: "Pay into escrow (simulated)" }).click();
+  await expect(page.getByText("In progress").first()).toBeVisible();
+  const purchaseUrl = page.url();
+  await shot(page, "demo-purchase-funded");
+
+  // Seller asks for the balance; the deposit has to wait until last.
+  await seller.goto(purchaseUrl);
+  await expect(seller.getByText("The reservation deposit is released last, with the final stage.")).toBeVisible();
+  await seller.getByRole("button", { name: "Ask the buyer to release this" }).click();
+  await expect(seller.getByText("Waiting for the buyer to approve.")).toBeVisible();
+
+  // Buyer approves; then the deposit, the same way; the sale completes.
+  await page.reload();
+  await page.getByRole("button", { name: "Approve release to the seller" }).click();
+  await confirm(page);
+  await expect(page.getByText("Paid to seller").first()).toBeVisible();
+  await seller.reload();
+  await seller.getByRole("button", { name: "Ask the buyer to release this" }).click();
+  await expect(seller.getByText("Waiting for the buyer to approve.")).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Approve release to the seller" }).click();
+  await confirm(page);
+  await expect(page.getByText("Every stage has been paid to the seller")).toBeVisible();
+  await shot(page, "demo-purchase-completed");
+
+  // The admin sees it among completed purchases.
+  await viewAs(page, "Admin", /\/admin$/);
+  await page.goto("/admin/purchases");
+  await page.getByLabel("Status", { exact: true }).selectOption("COMPLETED");
+  await expect(page.getByRole("row", { name: /PT-/ })).toBeVisible();
+
+  await sellerContext.close();
+  expect([...problems, ...sellerProblems]).toEqual([]);
+});
+
 test("a visitor can reset once, and is then told to wait", async ({ page }) => {
   await page.goto("/demo");
   await page.getByRole("button", { name: "Reset the demo" }).click();

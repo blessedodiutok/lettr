@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useListingReviews } from "../../hooks/useAccount";
 import { useListing } from "../../hooks/useListings";
 import { errorMessage } from "../../lib/api";
+import { PURCHASES_ENABLED } from "../../lib/features";
 import { formatSqm, isLand, isSale, landUseLabel, listerTypeLabel, listingNoun, titleTypeLabel } from "../../lib/marketplace";
 import type { Listing } from "../../lib/types";
 import { Avatar, ErrorState, Skeleton, Stars, StatusPill, VerifiedBadge } from "../ui/display";
@@ -14,6 +15,7 @@ import { CostBreakdown } from "./CostBreakdown";
 import { SaveButton } from "./ListingCard";
 import { ListingActions } from "./ListingActions";
 import { ListingGallery } from "./ListingGallery";
+import { MakeOffer } from "./MakeOffer";
 import { ReportListing } from "./ReportListing";
 import { VerifyListing } from "./VerifyListing";
 
@@ -224,6 +226,7 @@ export function ListingDetail({ id, initial }: { id: string; initial?: Listing }
             <>
               <TitleAndChecks listing={listing} />
               <VerifyListing listing={listing} />
+              {PURCHASES_ENABLED && <MakeOffer listing={listing} />}
             </>
           ) : (
             <section>

@@ -567,3 +567,28 @@ export const AddPartnerMemberSchema = z.object({
   lastName: z.string().trim().min(1).max(60),
   email: Email,
 });
+
+// ─────────────────────────────────────────────
+// PURCHASE WORKFLOWS (Stage D, research only)
+// ─────────────────────────────────────────────
+
+export const CreatePurchaseOfferSchema = z.object({
+  listingId: CuidId,
+  amount: NairaAmount,
+  financing: z.enum(['CASH', 'MORTGAGE']).default('CASH'),
+  message: z.string().trim().max(1000).optional(),
+});
+
+export const RespondPurchaseOfferSchema = z
+  .object({
+    action: z.enum(['ACCEPT', 'REJECT', 'COUNTER', 'WITHDRAW']),
+    counterAmount: NairaAmount.optional(),
+    plan: z.enum(['RESERVE_AND_BALANCE', 'THREE_STAGES']).optional(),
+  })
+  .refine((value) => value.action !== 'COUNTER' || Boolean(value.counterAmount), { message: 'Enter your counter-offer', path: ['counterAmount'] });
+
+export const CancelPurchaseSchema = z.object({ reason: z.string().trim().min(10).max(500) });
+
+export const PurchaseQuerySchema = PaginationQuerySchema.extend({
+  status: z.enum(['AWAITING_RESERVATION', 'RESERVED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']).optional(),
+});

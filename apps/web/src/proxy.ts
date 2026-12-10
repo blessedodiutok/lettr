@@ -50,6 +50,7 @@ export const config = {
     "/pay/:path*",
     "/checkout/:path*",
     "/verifications/:path*",
+    "/purchases/:path*",
     "/partner/:path*",
     "/auth/login",
     "/auth/signup",

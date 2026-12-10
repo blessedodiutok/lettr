@@ -134,6 +134,15 @@ To run one app: `pnpm --filter @lettr/api dev` or `pnpm --filter @lettr/web dev`
 3. As **tunde@**, open **Verifications**, then VR-DEMO02. **Check:** the report shows, and it says it's private.
 4. Still as **tunde@**, open a plot for sale, choose **Get this property verified**, order a package and complete the simulated payment. **Check:** the new request says "Finding a partner".
 
+### Buy through escrow (Stage D, research branch only)
+
+On `stage-d-purchase-workflows`, set `PURCHASE_WORKFLOWS_ENABLED=true` and `ESCROW_PROVIDER=simulated` (plus `TRUSTEE_PROVIDER` and `MORTGAGE_PROVIDER`, optionally) for the API, and `NEXT_PUBLIC_PURCHASE_WORKFLOWS=true` for the web app.
+
+1. As **tunde@**, open "3-bedroom terrace house, Gwarinpa" and choose **Make an offer**.
+2. As **amaka@**, open **Offers and sales** and accept or counter it. Whoever accepts picks the payment plan.
+3. As **tunde@**, open the purchase and pay each stage with **Pay into escrow (simulated)**. **Check:** after the deposit it says "Reserved".
+4. As **amaka@**, ask for each stage to be released; as **tunde@**, approve it. **Check:** the deposit can only be released last, and the purchase then says "Completed" and the listing shows as sold.
+
 ### Buy-side conversation
 
 As **tunde@**, message Bisi about a home for sale. **Check:** neither side sees **Offer the home**. Sales are enquiry-only.

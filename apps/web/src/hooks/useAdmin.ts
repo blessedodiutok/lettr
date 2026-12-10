@@ -33,14 +33,16 @@ export function useAdminOverview() {
 }
 
 export function useAdminList<T>(
-  resource: "users" | "listings" | "payments" | "audit-log" | "reports" | "marketplace-payments" | "checks" | "verification-requests",
+  resource: "users" | "listings" | "payments" | "audit-log" | "reports" | "marketplace-payments" | "checks" | "verification-requests" | "purchases",
   params: { q?: string; status?: string; page?: number; [key: string]: string | number | undefined },
+  enabled = true,
 ) {
   const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)]));
   return useQuery({
     queryKey: ["admin", resource, params],
     queryFn: () => api<AdminPage<T>>("get", `/api/admin/${resource}?${query}`),
     placeholderData: keepPreviousData,
+    enabled,
   });
 }
 

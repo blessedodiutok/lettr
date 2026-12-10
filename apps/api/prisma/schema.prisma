@@ -274,36 +274,40 @@ model User {
   updatedAt       DateTime  @updatedAt
 
   // Relations
-  landlordProfile       LandlordProfile?
-  tenantProfile         TenantProfile?
-  listings              Listing[]              @relation("LandlordListings")
-  inquiriesAsTenant     Inquiry[]              @relation("TenantInquiries")
-  inquiriesAsLandlord   Inquiry[]              @relation("LandlordInquiries")
-  tenanciesAsTenant     TenancyAgreement[]     @relation("TenantTenancies")
-  tenanciesAsLandlord   TenancyAgreement[]     @relation("LandlordTenancies")
-  payments              Payment[]
-  reviewsGiven          Review[]               @relation("ReviewsGiven")
-  reviewsReceived       Review[]               @relation("ReviewsReceived")
-  savedListings         SavedListing[]
-  notifications         Notification[]
-  verificationDocs      VerificationDocument[]
-  documentsReviewed     VerificationDocument[] @relation("VerificationReviewer")
-  messages              Message[]
-  disputesOpened        PaymentDispute[]       @relation("DisputeOpenedBy")
-  disputesResolved      PaymentDispute[]       @relation("DisputeResolvedBy")
-  maintenanceRequests   MaintenanceRequest[]
-  properties            Property[]             @relation("LandlordProperties")
-  adminActions          AdminAction[]
-  marketplacePayments   MarketplacePayment[]
-  promotionsBought      Promotion[]
-  listingReports        ListingReport[]        @relation("ListingReporter")
-  reportsResolved       ListingReport[]        @relation("ListingReportResolver")
-  verificationChecks    VerificationCheck[]    @relation("VerificationCheckSubject")
-  checksPerformed       VerificationCheck[]    @relation("VerificationCheckPerformer")
-  partnerId             String? // Set for PARTNER users: the firm they work for
-  partner               VerificationPartner?   @relation(fields: [partnerId], references: [id], onDelete: SetNull, map: "fk_user_partner")
-  verificationsOrdered  VerificationRequest[]  @relation("VerificationRequester")
-  verificationsReviewed VerificationRequest[]  @relation("VerificationReviewer")
+  landlordProfile        LandlordProfile?
+  tenantProfile          TenantProfile?
+  listings               Listing[]              @relation("LandlordListings")
+  inquiriesAsTenant      Inquiry[]              @relation("TenantInquiries")
+  inquiriesAsLandlord    Inquiry[]              @relation("LandlordInquiries")
+  tenanciesAsTenant      TenancyAgreement[]     @relation("TenantTenancies")
+  tenanciesAsLandlord    TenancyAgreement[]     @relation("LandlordTenancies")
+  payments               Payment[]
+  reviewsGiven           Review[]               @relation("ReviewsGiven")
+  reviewsReceived        Review[]               @relation("ReviewsReceived")
+  savedListings          SavedListing[]
+  notifications          Notification[]
+  verificationDocs       VerificationDocument[]
+  documentsReviewed      VerificationDocument[] @relation("VerificationReviewer")
+  messages               Message[]
+  disputesOpened         PaymentDispute[]       @relation("DisputeOpenedBy")
+  disputesResolved       PaymentDispute[]       @relation("DisputeResolvedBy")
+  maintenanceRequests    MaintenanceRequest[]
+  properties             Property[]             @relation("LandlordProperties")
+  adminActions           AdminAction[]
+  marketplacePayments    MarketplacePayment[]
+  promotionsBought       Promotion[]
+  listingReports         ListingReport[]        @relation("ListingReporter")
+  reportsResolved        ListingReport[]        @relation("ListingReportResolver")
+  verificationChecks     VerificationCheck[]    @relation("VerificationCheckSubject")
+  checksPerformed        VerificationCheck[]    @relation("VerificationCheckPerformer")
+  partnerId              String? // Set for PARTNER users: the firm they work for
+  partner                VerificationPartner?   @relation(fields: [partnerId], references: [id], onDelete: SetNull, map: "fk_user_partner")
+  verificationsOrdered   VerificationRequest[]  @relation("VerificationRequester")
+  verificationsReviewed  VerificationRequest[]  @relation("VerificationReviewer")
+  purchaseOffersMade     PurchaseOffer[]        @relation("PurchaseOfferBuyer")
+  purchaseOffersReceived PurchaseOffer[]        @relation("PurchaseOfferSeller")
+  purchasesAsBuyer       PurchaseTransaction[]  @relation("PurchaseBuyer")
+  purchasesAsSeller      PurchaseTransaction[]  @relation("PurchaseSeller")
 
   @@index([email])
   @@index([role])
@@ -504,6 +508,8 @@ model Listing {
   reports                ListingReport[]
   marketplacePayments    MarketplacePayment[]
   verificationRequests   VerificationRequest[]
+  purchaseOffers         PurchaseOffer[]
+  purchaseTransactions   PurchaseTransaction[]
   createdAt              DateTime              @default(now())
   updatedAt              DateTime              @updatedAt
 
@@ -1085,4 +1091,159 @@ model VerificationRequest {
   @@index([requestedById])
   @@index([partnerId, status])
   @@map("verification_requests")
+}
+
+// ─────────────────────────────────────────────
+// PURCHASE WORKFLOWS (Stage D) — research only, behind PURCHASE_WORKFLOWS_ENABLED.
+// Purchase money is held by a licensed escrow partner. Lettr stores the state the
+// partner reports; it never holds or moves the funds itself.
+// ─────────────────────────────────────────────
+
+enum PurchaseOfferStatus {
+  SUBMITTED // Waiting for the seller
+  COUNTERED // The seller proposed another price; waiting for the buyer
+  ACCEPTED // Became a purchase transaction
+  REJECTED
+  WITHDRAWN
+  EXPIRED
+}
+
+enum PurchaseFinancing {
+  CASH
+  MORTGAGE
+}
+
+enum PurchaseStatus {
+  AWAITING_RESERVATION // Accepted; the buyer must fund the reservation deposit into escrow
+  RESERVED // Deposit held in escrow; the property is off the market while checks are done
+  IN_PROGRESS // Later stages being funded and released
+  COMPLETED // Every stage released to the seller
+  CANCELLED // Stopped; anything funded was refunded by the escrow partner
+}
+
+enum PurchaseMilestoneKind {
+  RESERVATION_DEPOSIT
+  INSTALMENT
+  BALANCE
+}
+
+enum PurchaseMilestoneStatus {
+  PENDING // Not yet paid into escrow
+  FUNDED // Held by the escrow partner
+  RELEASE_REQUESTED // The seller asked for release; waiting for the buyer
+  RELEASED // Paid out to the seller by the escrow partner
+  REFUNDED // Returned to the buyer by the escrow partner
+  CANCELLED // Never funded, and no longer due
+}
+
+enum MortgageStatus {
+  NOT_STARTED
+  PREQUALIFIED
+  SUBMITTED
+  APPROVED
+  DECLINED
+}
+
+model PurchaseOffer {
+  id            String               @id @default(cuid())
+  listingId     String
+  listing       Listing              @relation(fields: [listingId], references: [id], onDelete: Restrict, map: "fk_purchase_offer_listing")
+  buyerId       String
+  buyer         User                 @relation("PurchaseOfferBuyer", fields: [buyerId], references: [id], onDelete: Restrict, map: "fk_purchase_offer_buyer")
+  sellerId      String
+  seller        User                 @relation("PurchaseOfferSeller", fields: [sellerId], references: [id], onDelete: Restrict, map: "fk_purchase_offer_seller")
+  amount        Decimal              @db.Decimal(16, 2)
+  counterAmount Decimal?             @db.Decimal(16, 2)
+  financing     PurchaseFinancing    @default(CASH)
+  message       String?
+  status        PurchaseOfferStatus  @default(SUBMITTED)
+  expiresAt     DateTime
+  respondedAt   DateTime?
+  transaction   PurchaseTransaction?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+
+  @@index([listingId, status])
+  @@index([buyerId])
+  @@index([sellerId])
+  @@map("purchase_offers")
+}
+
+model PurchaseTransaction {
+  id               String              @id @default(cuid())
+  reference        String              @unique // PT-XXXXXX
+  offerId          String              @unique
+  offer            PurchaseOffer       @relation(fields: [offerId], references: [id], onDelete: Restrict, map: "fk_purchase_offer")
+  listingId        String
+  listing          Listing             @relation(fields: [listingId], references: [id], onDelete: Restrict, map: "fk_purchase_listing")
+  buyerId          String
+  buyer            User                @relation("PurchaseBuyer", fields: [buyerId], references: [id], onDelete: Restrict, map: "fk_purchase_buyer")
+  sellerId         String
+  seller           User                @relation("PurchaseSeller", fields: [sellerId], references: [id], onDelete: Restrict, map: "fk_purchase_seller")
+  agreedPrice      Decimal             @db.Decimal(16, 2)
+  plan             String // A PURCHASE_RULES plan key
+  financing        PurchaseFinancing
+  status           PurchaseStatus      @default(AWAITING_RESERVATION)
+  escrowProvider   String
+  escrowAccountRef String? // The escrow partner's account or case number
+  trusteeProvider  String?
+  trusteeRef       String?
+  mortgageProvider String?
+  mortgageRef      String?
+  mortgageStatus   MortgageStatus      @default(NOT_STARTED)
+  reservationDueAt DateTime // Deadline to fund the reservation deposit
+  reservedUntil    DateTime? // End of the reservation period once funded
+  completedAt      DateTime?
+  cancelledAt      DateTime?
+  cancelledById    String?
+  cancelReason     String?
+  milestones       PurchaseMilestone[]
+  events           PurchaseEvent[]
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  @@index([listingId])
+  @@index([buyerId])
+  @@index([sellerId])
+  @@index([status])
+  @@map("purchase_transactions")
+}
+
+model PurchaseMilestone {
+  id                 String                  @id @default(cuid())
+  transactionId      String
+  transaction        PurchaseTransaction     @relation(fields: [transactionId], references: [id], onDelete: Cascade, map: "fk_milestone_transaction")
+  sequence           Int
+  kind               PurchaseMilestoneKind
+  label              String
+  amount             Decimal                 @db.Decimal(16, 2)
+  dueAt              DateTime
+  status             PurchaseMilestoneStatus @default(PENDING)
+  providerRef        String? // The escrow partner's reference for this payment
+  fundedAt           DateTime?
+  releaseRequestedAt DateTime?
+  releasedAt         DateTime?
+  refundedAt         DateTime?
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+
+  @@unique([transactionId, sequence])
+  @@index([status])
+  @@map("purchase_milestones")
+}
+
+/// Every event an outside partner reports, kept for audit. The unique event id makes webhooks idempotent.
+model PurchaseEvent {
+  id              String              @id @default(cuid())
+  transactionId   String
+  transaction     PurchaseTransaction @relation(fields: [transactionId], references: [id], onDelete: Cascade, map: "fk_purchase_event_transaction")
+  provider        String
+  providerEventId String
+  type            String
+  payload         Json
+  createdAt       DateTime            @default(now())
+
+  @@unique([provider, providerEventId])
+  @@index([transactionId])
+  @@map("purchase_events")
 }

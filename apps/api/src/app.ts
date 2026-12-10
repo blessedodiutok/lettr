@@ -24,6 +24,8 @@ import listingsRouter from "./routes/listings.js";
 import marketplaceRouter from "./routes/marketplace.js";
 import notificationsRouter from "./routes/notifications.js";
 import partnerRouter from "./routes/partner.js";
+import purchasesRouter from "./routes/purchases.js";
+import * as purchasesController from "./controllers/purchases.controller.js";
 import paymentsRouter from "./routes/payments.js";
 import reviewsRouter from "./routes/reviews.js";
 import tenancyRouter from "./routes/tenancy.js";
@@ -60,6 +62,8 @@ export function createApp(): express.Application {
 
   // Paystack webhook needs the raw body for signature verification.
   app.post("/api/payments/webhook", express.raw({ type: "application/json", limit: "1mb" }), paymentsController.paystackWebhook);
+  // Stage D escrow partner events (404 unless purchase workflows are enabled).
+  app.post("/api/purchases/escrow/webhook", purchasesController.requireEnabled, express.raw({ type: "application/json", limit: "1mb" }), purchasesController.escrowWebhook);
 
   app.use(express.json({ limit: "100kb" }));
   app.use(express.urlencoded({ extended: true, limit: "100kb" }));
@@ -99,6 +103,7 @@ export function createApp(): express.Application {
   app.use("/api/marketplace", marketplaceRouter);
   app.use("/api/verification", verificationRouter);
   app.use("/api/partner", partnerRouter);
+  app.use("/api/purchases", purchasesRouter);
   app.use("/api/uploads", uploadsRouter);
   app.use("/api/reviews", reviewsRouter);
   app.use("/api/notifications", notificationsRouter);

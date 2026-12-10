@@ -17,7 +17,7 @@ const secret = z
     return trimmed;
   });
 
-const envSchema = z
+export const envSchema = z
   .object({
     NODE_ENV: z
       .enum(["development", "production", "test"])
@@ -62,11 +62,32 @@ const envSchema = z
     /** Ignored: Paystack signs webhooks with the secret key. Accepted so older configurations still start. */
     PAYSTACK_WEBHOOK_SECRET: secret,
     PAYSTACK_TRANSFER_ENABLED: booleanFlag,
+    // Stage D, research only (docs/stages/STAGE_D.md): offers, reservations and staged purchase
+    // payments held by a licensed escrow partner. Off unless the legal and business gates are met.
+    PURCHASE_WORKFLOWS_ENABLED: booleanFlag,
+    // "none" until an escrow or trustee partner is signed. "simulated" records state only; no money moves.
+    ESCROW_PROVIDER: z.enum(["none", "simulated"]).default("none"),
+    ESCROW_API_KEY: secret,
+    ESCROW_WEBHOOK_SECRET: secret,
+    TRUSTEE_PROVIDER: z.enum(["none", "simulated"]).default("none"),
+    MORTGAGE_PROVIDER: z.enum(["none", "simulated"]).default("none"),
     // Background sweeps (offer expiry, auto-release). Disable to run them elsewhere.
     SCHEDULER_ENABLED: booleanFlag.default(true),
   })
   .superRefine((value, ctx) => {
+    // Purchase workflows need a real, licensed escrow partner. None is integrated, so a real
+    // production deployment can't turn them on; previews and the demo can, with the simulation.
+    if (value.PURCHASE_WORKFLOWS_ENABLED && value.ESCROW_PROVIDER === "none") {
+      ctx.addIssue({ code: "custom", path: ["ESCROW_PROVIDER"], message: "PURCHASE_WORKFLOWS_ENABLED needs an escrow provider" });
+    }
     if (value.NODE_ENV !== "production" || value.DEMO_MODE) return;
+    if (value.PURCHASE_WORKFLOWS_ENABLED) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["PURCHASE_WORKFLOWS_ENABLED"],
+        message: "Purchase workflows can't run in production until a licensed escrow partner is integrated and the legal gates in docs/stages/STAGE_D.md are met",
+      });
+    }
     if (!value.REDIS_URL) {
       ctx.addIssue({ code: "custom", path: ["REDIS_URL"], message: "REDIS_URL is required in production" });
     }
@@ -88,6 +109,9 @@ export const isProduction = env.NODE_ENV === "production";
 export const isDemo = env.DEMO_MODE;
 
 /** Paystack is "simulated" locally when no secret key is configured, and always in the demo. */
+/** Stage D purchase workflows. Routes answer 404 when this is false. */
+export const purchasesEnabled = env.PURCHASE_WORKFLOWS_ENABLED;
+
 export const isPaystackSimulated = isDemo || (!env.PAYSTACK_SECRET_KEY && !isProduction);
 
 if (env.PAYSTACK_WEBHOOK_SECRET && env.PAYSTACK_WEBHOOK_SECRET !== env.PAYSTACK_SECRET_KEY) {

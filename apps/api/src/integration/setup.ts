@@ -154,6 +154,8 @@ export class Fixtures {
     const listings = await this.prisma.listing.findMany({ where: { landlordId: { in: userIds } }, select: { id: true, propertyId: true } });
     const listingIds = listings.map((l) => l.id);
     const propertyIds = listings.map((l) => l.propertyId);
+    await this.prisma.purchaseTransaction.deleteMany({ where: { OR: [{ listingId: { in: listingIds } }, { buyerId: { in: userIds } }] } });
+    await this.prisma.purchaseOffer.deleteMany({ where: { OR: [{ listingId: { in: listingIds } }, { buyerId: { in: userIds } }] } });
     await this.prisma.verificationCheck.deleteMany({ where: { request: { OR: [{ listingId: { in: listingIds } }, { requestedById: { in: userIds } }] } } });
     await this.prisma.verificationRequest.deleteMany({ where: { OR: [{ listingId: { in: listingIds } }, { requestedById: { in: userIds } }] } });
     await this.prisma.listingReport.deleteMany({ where: { OR: [{ listingId: { in: listingIds } }, { reporterId: { in: userIds } }] } });
