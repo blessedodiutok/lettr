@@ -100,7 +100,7 @@ Full reference: [API.md](../API.md).
 | Demo end-to-end (Playwright, production build in demo mode) | 8 of 8 passed locally, including the new journey: the partner uploads and submits, the admin approves and assigns, the buyer reads the private report, then orders and pays for another check |
 | Demo seed and reset | Run twice on a throwaway database: 2 firms, 2 partner users, and requests in `PAID`, `IN_PROGRESS` and `COMPLETED` |
 | Web production build | Pass |
-| CI | See the branch's latest run |
+| CI | Green on `6715721` (run 48574162134) and on `e2e5c2a` (run 48577937545): typecheck, lint, unit tests, build, end-to-end with integration tests, and the portfolio demo |
 
 ## Deployment
 
@@ -118,9 +118,9 @@ The [BRANCHING.md](../BRANCHING.md) checklist:
 - [x] Rentals and Stage B unchanged: their tests all pass on this branch
 - [x] Paystack only through environment variables. Verification payments use the same checkout, webhook and refunds.
 - [x] Documented: this file, plus the API, database, architecture, marketplace and local-development guides
-- [ ] CI green on the branch head and the preview smoke-checked (recorded in the stage report when done)
+- [x] CI green on the branch head and the preview smoke-checked. The preview for `e2e5c2a` reported healthy (database and store); demo sign-in as the partner worked; the partner queue showed VR-DEMO02 in progress; pricing listed the three packages; and `/api/purchases` returned 404, so no Stage D code is present.
 
-**Verdict: Ready for development branch merge** once the last box is ticked.
+**Verdict: Ready for development branch merge.**
 
 It is **not yet ready for main**. These business items need to be done first:
 
