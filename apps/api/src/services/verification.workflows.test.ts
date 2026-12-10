@@ -6,6 +6,8 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("../lib/prisma.js", () => ({ prisma: {} }));
 vi.mock("./notify.js", () => ({ notify: vi.fn() }));
 vi.mock("./marketplacePayments.service.js", () => ({ checkout: vi.fn(), refundPayment: vi.fn() }));
+vi.mock("../lib/storage.js", () => ({ storePrivateFile: vi.fn(), deleteStoredFile: vi.fn(), privateFileAccess: vi.fn() }));
+vi.mock("../config/env.js", () => ({ env: { NODE_ENV: "test" }, isProduction: false, isDemo: false, isPaystackSimulated: true }));
 
 const { assertReportMatchesPackage } = await import("./verificationRequests.service.js");
 

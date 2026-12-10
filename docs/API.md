@@ -113,7 +113,35 @@ Unchanged routes. On a sale listing only `message`, inspection scheduling and `c
 | `GET /marketplace-payments` | **New.** The fee and promotion ledger |
 | `GET /checks`, `POST /checks`, `PATCH /checks/:id` | **New.** Verification checks. Each check covers exactly one of `propertyId` or `userId` |
 
+| `GET /verification-requests`, `GET /verification-requests/:id` | **Stage C.** Paid verification queue, filtered by `status`. The detail includes the firms eligible for the job |
+| `PATCH /verification-requests/:id/assign` | `{ partnerId }`. The firm must be active, of the right kind, cover the property's state, and have at least one member |
+| `PATCH /verification-requests/:id/review` | `{ decision: "APPROVE" \| "RETURN", note? }`. Approving releases the report and records the checks. Returning needs a note |
+| `PATCH /verification-requests/:id/cancel` | `{ reason }`. A paid request is refunded in full |
+| `GET /verification-requests/:id/report-file` | The signed report |
+| `GET /partners`, `POST /partners`, `PATCH /partners/:id` | Partner firms. A firm with open work can't be paused |
+| `POST /partners/:id/members`, `POST …/members/:userId/invite`, `PATCH …/members/:userId/deactivate` | Partner sign-ins. Each member gets an emailed link to set a password |
+
 The other admin routes (verifications, users, disputes, payments, audit log) are unchanged.
+
+## Verification: `/api/verification` (Stage C, tenants and landlords)
+
+| Method and path | Notes |
+| --- | --- |
+| `GET /listings/:listingId/options` | Packages, prices, what the caller already has under way, and whether they can order |
+| `POST /requests` | `{ listingId, package: "TITLE_SEARCH" \| "SURVEY_CHECK" \| "FULL_LAND_VERIFICATION", notes? }`. Creates the request and a `VERIFICATION_REPORT` checkout; responds like `POST /api/marketplace/payments`, plus `verificationRequestId` and `verificationReference`. Errors: `NOT_ELIGIBLE` (409), `ALREADY_REQUESTED` (409) |
+| `GET /requests`, `GET /requests/:id` | The caller's paid requests. `report` is null until Lettr approves it |
+| `GET /requests/:id/report-file` | The signed report, once released |
+
+## Partner portal: `/api/partner` (PARTNER role)
+
+| Method and path | Notes |
+| --- | --- |
+| `GET /requests?status=` | The firm's assigned work, soonest due first |
+| `GET /requests/:id` | Property and title details, the checks to do, and land-records guidance. No requester details |
+| `POST /requests/:id/start` | `ASSIGNED` → `IN_PROGRESS` |
+| `POST /requests/:id/registry-search` | Runs the connected registry search for the state. 501 `NO_REGISTRY_CONNECTION` until one is configured |
+| `POST /requests/:id/report-file` | Multipart `file`: a PDF or image, up to 5 MB |
+| `POST /requests/:id/report` | `{ outcome, summary, findings: [{ kind, result, note, reference? }], inspectedAt? }`. Needs one finding per check in the package, an outcome consistent with the findings, and the file uploaded first |
 
 ## Other routes
 

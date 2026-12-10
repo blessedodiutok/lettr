@@ -72,6 +72,25 @@ The webhook and the verify call can race, and Paystack retries webhooks. The con
 
 Extending a sale period and stacking a promotion are each one SQL statement (`GREATEST(current end, now) + interval`), so two payments applied at the same moment both count. If Paystack refuses a refund, the payment keeps its `SUCCEEDED` status with `metadata.refundNeeded`, admins are notified, and **Admin → Marketplace → Mark refunded** records the manual refund.
 
+### Paid verification (Stage C)
+
+```
+Buyer or lister ─► POST /api/verification/requests ─► request AWAITING_PAYMENT + VERIFICATION_REPORT checkout
+processMarketplaceCharge() ─► request PAID (conditional; a duplicate open request is refunded)
+Admin ─► assign a partner firm (kind and state must fit) ─► ASSIGNED, firm emailed
+Partner ─► start ─► upload signed report ─► findings, one per check ─► REPORT_SUBMITTED
+Admin ─► approve ─► COMPLETED + verification_checks (public only for the lister's confirmed findings)
+      └► return with a note ─► IN_PROGRESS            Admin ─► cancel ─► CANCELLED + full refund
+```
+
+- **Status changes:** every one is a conditional update on the current status. Two people acting at once can't both succeed.
+- **Who can read a report:**
+  - the requester, once it's approved
+  - the assigned firm
+  - admins.
+- **Partners don't see the requester.** Lettr arranges site access.
+- **Registry searches:** `src/integrations/landRecords.ts` defines a `LandRecordsAdapter` for electronic land-registry searches. None is registered yet. Until one is, the portal shows manual-search guidance and the registry-search endpoint returns 501.
+
 ### Moderation
 
 Publishing runs `moderationFlagsFor()`, which looks for scam phrases, contact details and duplicate addresses. For sale listings, a hold flag sends the listing to `PENDING_REVIEW`. Three open reports from different people do the same. Rentals record the flags but publish as before. Admin decisions go through `admin.service.ts` and `reports.service.ts`, and are written to `admin_actions`.
