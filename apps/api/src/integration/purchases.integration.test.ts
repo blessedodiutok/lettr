@@ -75,6 +75,10 @@ describe.skipIf(!integrationUrl)("purchase workflows on a real database", () => 
     const reserved = await svc.simulateFunding(purchase.id, deposit!.id, as(buyer));
     expect(reserved.status).toBe("RESERVED");
     expect((await prisma.listing.findUniqueOrThrow({ where: { id: listing.id } })).status).toBe("UNDER_OFFER");
+    // Off the market for everyone else, but the buyer can still open it from their purchase.
+    const { getListing } = await import("../services/listings.service.js");
+    await expect(getListing(listing.id)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(getListing(listing.id, buyer.id, "TENANT")).resolves.toMatchObject({ id: listing.id });
 
     // The partner retries the same event: nothing changes.
     await expect(svc.applyEscrowEvent("simulated-escrow", { id: `sim-fund-${deposit!.id}`, type: "milestone.funded", milestoneId: deposit!.id })).resolves.toEqual({ duplicate: true });

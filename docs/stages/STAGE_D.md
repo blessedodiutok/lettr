@@ -56,6 +56,7 @@ Until then the purchase features stay behind a flag that is off by default. The 
   - Events are idempotent: each is stored in `purchase_events`, unique per provider and event id, so a retried webhook is applied once.
 - **State changes are conditional** on the current status, so double clicks and concurrent requests can't both act. The same pattern is used in Stage B and C.
 - **One live purchase per property**, enforced by a partial unique index. Accepting a second offer on a reserved property fails cleanly.
+- **Listing visibility.** A reserved or sold listing is hidden from the public, as rentals under offer are. A buyer who made an offer on it can still open it, so the link from their purchase works. This is the one change to shared code (`listings.service` `canView`), and it applies only when the feature is on.
 - **Scheduled sweep.** `expireStalePurchases` lapses unanswered offers and cancels purchases whose deposit wasn't paid in time. It is registered only when the feature is on.
 - **Feature flag.**
   - API: `PURCHASE_WORKFLOWS_ENABLED`. When it's off, every `/api/purchases` route and `GET /api/admin/purchases` answers 404, and the sweep isn't scheduled.
@@ -133,10 +134,11 @@ No existing route changed.
 | Typecheck and lint, all packages | Pass |
 | API unit tests | 107 passed, 39 skipped (the skipped ones need a database). Also passes with no `.env`, as in CI. New: the feature answers 404 when off; the environment check refuses an escrow-less or production configuration; price splitting adds up exactly. |
 | Web unit tests | 5 passed (route guard) |
-| Integration tests against Postgres | 32 passed (14 Stage B, 9 Stage C, 9 Stage D). The Stage D tests cover offer to completion with the deposit released last; one live purchase per property; cancelling refunds what's held, and a late payment is refunded; only an admin can stop a purchase after a release; unrealistic offers refused; lapsed offers and reservations; webhook signatures; mortgage pre-qualification; and the migration's constraints. The database was confirmed empty afterwards. |
+| Integration tests against Postgres | 32 passed (14 Stage B, 9 Stage C, 9 Stage D). The Stage D tests cover offer to completion with the deposit released last, and the reserved listing hidden from the public but visible to the buyer; one live purchase per property; cancelling refunds what's held, and a late payment is refunded; only an admin can stop a purchase after a release; unrealistic offers refused; lapsed offers and reservations; webhook signatures; mortgage pre-qualification; and the migration's constraints. The database was confirmed empty afterwards. |
 | Demo end-to-end (Playwright, production build in demo mode, purchases on) | 9 of 9 passed locally. The new journey: a buyer offers, the seller (in a second browser) counters, the buyer accepts and pays both stages into simulated escrow, the seller asks for releases with the deposit last, the buyer approves each, the sale completes, and the admin sees it. It is skipped unless `E2E_PURCHASES=1`, because the portfolio demo build in CI keeps purchases off. |
 | Web production build | Pass |
-| CI | See the branch's latest run |
+| CI | Green on `420a815` (typecheck, lint, unit tests, build; end-to-end with integration tests; portfolio demo) |
+| Preview smoke check | On the `420a815` preview, through the API: health ok; the tenant persona offered on the Gwarinpa terrace, the seller accepted a three-stage plan, the deposit was paid into simulated escrow (purchase **Reserved**), mortgage pre-qualification returned **Prequalified**, cancelling refunded the deposit and put the listing back on sale, and an unsigned webhook was refused. This check found that the buyer couldn't open the reserved listing; it was fixed (see Architecture) and covered by an integration test. |
 
 ## Deployment
 

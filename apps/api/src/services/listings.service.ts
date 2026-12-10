@@ -2,6 +2,7 @@
 
 import { calculateMoveInCost, detectContentFlags, MARKETPLACE_RULES, shouldHoldForReview } from "@lettr/utils";
 import type { ListingStatus, Prisma, UserRole } from "@prisma/client";
+import { purchasesEnabled } from "../config/env.js";
 import { prisma } from "../lib/prisma.js";
 import { deleteStoredFile } from "../lib/storage.js";
 import { createError } from "../middleware/errorHandler.js";
@@ -84,7 +85,11 @@ async function canView(listing: ListingRecord, userId?: string, role?: UserRole)
   if (!userId) return false;
   if (listing.landlordId === userId || role === "ADMIN") return true;
   const link = await prisma.inquiry.findUnique({ where: { listingId_tenantId: { listingId: listing.id, tenantId: userId } }, select: { id: true } });
-  return Boolean(link);
+  if (link) return true;
+  // Stage D: a buyer who made an offer can still open the listing once it's reserved or sold.
+  if (!purchasesEnabled) return false;
+  const offer = await prisma.purchaseOffer.findFirst({ where: { listingId: listing.id, buyerId: userId }, select: { id: true } });
+  return Boolean(offer);
 }
 
 export async function getListing(id: string, userId?: string, role?: UserRole) {
