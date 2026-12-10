@@ -6,14 +6,17 @@
 import {
   BadgeCheck,
   Banknote,
+  Bell,
   Building2,
   ClipboardList,
   FileCheck2,
   FileSignature,
   Flag,
   Gavel,
+  Handshake,
   Heart,
   Home,
+  Landmark,
   LayoutDashboard,
   MessageSquare,
   Receipt,
@@ -54,6 +57,7 @@ const NAV: Record<Role, NavItem[]> = {
     { href: "/messages", label: "Messages", icon: MessageSquare, tab: true, badge: "messages" },
     { href: "/tenancies", label: "My rental", icon: FileSignature, tab: true },
     { href: "/dashboard/payments", label: "Payments", icon: Receipt },
+    { href: "/verifications", label: "Verifications", icon: FileCheck2 },
     { href: "/settings", label: "Settings", icon: Settings },
   ],
   LANDLORD: [
@@ -63,6 +67,7 @@ const NAV: Record<Role, NavItem[]> = {
     { href: "/tenancies", label: "Tenancies", icon: FileSignature, tab: true },
     { href: "/landlord/payouts", label: "Payouts", icon: Banknote, tab: true },
     { href: "/landlord/verification", label: "Verification", icon: BadgeCheck },
+    { href: "/verifications", label: "Land checks", icon: FileCheck2 },
     { href: "/settings", label: "Settings", icon: Settings },
   ],
   ADMIN: [
@@ -73,9 +78,16 @@ const NAV: Record<Role, NavItem[]> = {
     { href: "/admin/listings", label: "Listings", icon: ClipboardList },
     { href: "/admin/reports", label: "Reports", icon: Flag },
     { href: "/admin/marketplace", label: "Marketplace", icon: Store },
+    { href: "/admin/verification-requests", label: "Land verification", icon: Landmark },
+    { href: "/admin/partners", label: "Partners", icon: Handshake },
     { href: "/admin/checks", label: "Checks", icon: FileCheck2 },
     { href: "/admin/users", label: "Users", icon: Users, tab: true },
     { href: "/admin/audit", label: "Audit log", icon: ScrollText },
+  ],
+  PARTNER: [
+    { href: "/partner", label: "Assigned work", icon: ClipboardList, tab: true },
+    { href: "/notifications", label: "Notifications", icon: Bell, tab: true },
+    { href: "/settings", label: "Settings", icon: Settings, tab: true },
   ],
 };
 
@@ -85,6 +97,7 @@ const SIDEBAR_HEIGHT = IS_DEMO ? "h-[calc(100svh-2.75rem)]" : "h-svh";
 
 function isActive(pathname: string, href: string) {
   if (["/dashboard", "/admin", "/landlord/dashboard"].includes(href)) return pathname === href;
+  if (href === "/partner") return pathname === href || pathname.startsWith("/partner/");
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 

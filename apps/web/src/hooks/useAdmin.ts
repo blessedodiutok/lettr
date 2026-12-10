@@ -23,6 +23,7 @@ export interface AdminOverview {
     openReports: number;
     featuredNow: number;
     openChecks: number;
+    verificationRequests?: { toAssign: number; withPartners: number; toReview: number; overdue: number };
     revenue: Record<string, { count: number; total: number }>;
   };
 }
@@ -32,7 +33,7 @@ export function useAdminOverview() {
 }
 
 export function useAdminList<T>(
-  resource: "users" | "listings" | "payments" | "audit-log" | "reports" | "marketplace-payments" | "checks",
+  resource: "users" | "listings" | "payments" | "audit-log" | "reports" | "marketplace-payments" | "checks" | "verification-requests",
   params: { q?: string; status?: string; page?: number; [key: string]: string | number | undefined },
 ) {
   const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)]));

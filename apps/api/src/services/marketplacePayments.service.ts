@@ -5,15 +5,16 @@
 //    simulation all go through processMarketplaceCharge, which claims the row.
 //  - A charge that doesn't match, or that can no longer be honoured (the listing
 //    was suspended or sold in the meantime), is refunded in full.
-//  - Subscriptions and verification reports have a purpose already, so the
-//    ledger, webhook and admin views need no change when they launch.
+//  - Verification reports (Stage C) are ordered through verificationRequests.service,
+//    which creates the request and then checks out here; a paid charge moves the
+//    request to PAID. Subscriptions have a purpose already but aren't sold yet.
 //  - Reservation deposits are refused: holding buyers' money needs legal sign-off.
 //  - Period extensions and promotions are added in one SQL statement each, so two
 //    payments applied at the same moment both count.
 //  - If Paystack refuses a refund, the payment is flagged for an admin to refund
 //    by hand (metadata.refundNeeded); it is never left looking settled.
 
-import { formatCurrency, MARKETPLACE_RULES, nairaToKobo, type PromotionPlanKey } from "@lettr/utils";
+import { formatCurrency, MARKETPLACE_RULES, nairaToKobo, VERIFICATION_RULES, type PromotionPlanKey } from "@lettr/utils";
 import type { PaymentPurpose, Prisma, UserRole } from "@prisma/client";
 import crypto from "node:crypto";
 import { env, isDemo, isPaystackSimulated } from "../config/env.js";
@@ -32,7 +33,7 @@ export function isMarketplaceCharge(purpose: string | undefined, reference: stri
   return (Boolean(purpose) && purpose !== "RENT") || reference.startsWith(MARKETPLACE_REFERENCE_PREFIX);
 }
 
-const NOT_YET: PaymentPurpose[] = ["AGENT_SUBSCRIPTION", "DEVELOPER_SUBSCRIPTION", "VERIFICATION_REPORT"];
+const NOT_YET: PaymentPurpose[] = ["AGENT_SUBSCRIPTION", "DEVELOPER_SUBSCRIPTION"];
 
 /** Prices shown before a lister pays. The amounts live in MARKETPLACE_RULES only. */
 export function getPricing() {
@@ -46,6 +47,14 @@ export function getPricing() {
     },
     promotionPlans: Object.entries(MARKETPLACE_RULES.promotionPlans).map(([plan, value]) => ({ plan, ...value })),
     featuredSlots: MARKETPLACE_RULES.featuredSlots,
+    verificationPackages: Object.entries(VERIFICATION_RULES.packages).map(([pkg, value]) => ({
+      package: pkg,
+      label: value.label,
+      description: value.description,
+      price: value.price,
+      turnaroundDays: value.turnaroundDays,
+      checks: value.checks,
+    })),
     comingSoon: NOT_YET,
   };
 }
@@ -74,6 +83,9 @@ async function quote(input: { purpose: PaymentPurpose; listingId: string; plan?:
   }
   if (NOT_YET.includes(input.purpose)) {
     throw createError("This isn't available yet.", 501, { code: "PURPOSE_NOT_AVAILABLE" });
+  }
+  if (input.purpose === "VERIFICATION_REPORT") {
+    throw createError("Order a verification from the listing page.", 400, { code: "USE_VERIFICATION_REQUESTS" });
   }
   const listing = await ownedListing(input.listingId, userId);
 
@@ -113,9 +125,26 @@ async function quote(input: { purpose: PaymentPurpose; listingId: string; plan?:
 }
 
 export async function initiate(input: { purpose: PaymentPurpose; listingId: string; plan?: string }, userId: string) {
-  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } });
   const priced = await quote(input, userId);
+  return checkout(userId, {
+    purpose: input.purpose,
+    listingId: input.listingId,
+    ...priced,
+    ...(priced.plan && { promotion: { create: { listingId: input.listingId, purchasedById: userId, plan: priced.plan } } }),
+  });
+}
 
+interface CheckoutInput extends Quote {
+  purpose: PaymentPurpose;
+  listingId: string;
+  promotion?: Prisma.PromotionCreateNestedOneWithoutPaymentInput;
+  verificationRequest?: Prisma.VerificationRequestCreateNestedOneWithoutPaymentInput;
+}
+
+/** Records a pending payment and opens a Paystack checkout for it. */
+export async function checkout(userId: string, input: CheckoutInput) {
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } });
+  const priced = input;
   const payment = await prisma.marketplacePayment.create({
     data: {
       userId,
@@ -125,9 +154,8 @@ export async function initiate(input: { purpose: PaymentPurpose; listingId: stri
       listingId: input.listingId,
       reference: newReference(),
       metadata: priced.metadata as Prisma.InputJsonValue,
-      ...(priced.plan && {
-        promotion: { create: { listingId: input.listingId, purchasedById: userId, plan: priced.plan } },
-      }),
+      ...(input.promotion && { promotion: input.promotion }),
+      ...(input.verificationRequest && { verificationRequest: input.verificationRequest }),
     },
   });
 
@@ -149,10 +177,15 @@ export async function initiate(input: { purpose: PaymentPurpose; listingId: stri
       amount: priced.amount,
       purpose: input.purpose,
       description: priced.description,
+      paymentId: payment.id,
     };
   } catch (error) {
     await prisma.marketplacePayment.update({ where: { id: payment.id }, data: { status: "FAILED" } });
     await prisma.promotion.updateMany({ where: { paymentId: payment.id }, data: { status: "CANCELLED" } });
+    await prisma.verificationRequest.updateMany({
+      where: { paymentId: payment.id, status: "AWAITING_PAYMENT" },
+      data: { status: "CANCELLED", cancelledAt: new Date(), cancelReason: "The checkout couldn't be opened." },
+    });
     throw error;
   }
 }
@@ -176,9 +209,23 @@ function metadataOf(value: Prisma.JsonValue | null): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
 
+/** Where a buyer or lister goes to see what they paid for. */
+function linkFor(payment: { purpose: PaymentPurpose }) {
+  return payment.purpose === "VERIFICATION_REPORT" ? "/verifications" : "/landlord/listings";
+}
+
+/** A refunded verification request can't go ahead. A finished one keeps its report. */
+async function cancelVerificationFor(paymentId: string, reason: string) {
+  await prisma.verificationRequest.updateMany({
+    where: { paymentId, status: { notIn: ["COMPLETED", "CANCELLED"] } },
+    data: { status: "CANCELLED", cancelledAt: new Date(), cancelReason: reason },
+  });
+}
+
 async function refund(paymentId: string, amountNaira: number, reason: string) {
   const payment = await prisma.marketplacePayment.findUniqueOrThrow({ where: { id: paymentId } });
   await prisma.promotion.updateMany({ where: { paymentId, status: { not: "ACTIVE" } }, data: { status: "CANCELLED" } });
+  await cancelVerificationFor(paymentId, reason);
   try {
     await paystack.refundTransaction(payment.reference, nairaToKobo(amountNaira));
   } catch (error) {
@@ -200,7 +247,7 @@ async function refund(paymentId: string, amountNaira: number, reason: string) {
     type: "PAYMENT_FAILED",
     title: "Your payment is being refunded",
     body: `${reason} ${formatCurrency(amountNaira)} is on its way back to you. Paystack refunds usually arrive within 5–10 working days.`,
-    link: "/landlord/listings",
+    link: linkFor(payment),
     email: true,
   });
   await notifyAdmins("Marketplace payment refunded", `${payment.reference}: ${reason}`);
@@ -251,6 +298,25 @@ async function applyPromotion(paymentId: string, now: Date) {
   });
 }
 
+/** A paid verification request goes to the admin queue for a partner to be assigned. */
+async function applyVerification(paymentId: string, now: Date) {
+  const request = await prisma.verificationRequest.findUnique({ where: { paymentId }, select: { id: true, reference: true, status: true } });
+  if (!request) throw new Error("Verification request missing.");
+  try {
+    const moved = await prisma.verificationRequest.updateMany({
+      where: { id: request.id, status: "AWAITING_PAYMENT" },
+      data: { status: "PAID", paidAt: now },
+    });
+    if (moved.count === 0) throw new Error("This verification request was cancelled.");
+  } catch (error) {
+    // uq_verification_request_open: the same check is already paid for and under way.
+    if ((error as { code?: string }).code === "P2002") throw new Error("You already have this verification under way for this listing.");
+    throw error;
+  }
+  await notifyAdmins("Verification to assign", `${request.reference} is paid. Assign a partner firm.`);
+  return request;
+}
+
 export async function processMarketplaceCharge(reference: string, charge: Charge): Promise<void> {
   const payment = await prisma.marketplacePayment.findUnique({ where: { reference } });
   if (!payment) return;
@@ -299,11 +365,28 @@ export async function processMarketplaceCharge(reference: string, charge: Charge
         body: `It appears in the featured spaces until ${endsAt.toDateString()}.`,
         link: "/landlord/listings",
       });
+    } else if (payment.purpose === "VERIFICATION_REPORT") {
+      const request = await applyVerification(payment.id, now);
+      await notify({
+        userId: payment.userId,
+        type: "PAYMENT_CONFIRMED",
+        title: "Verification ordered",
+        body: `Payment received for ${request.reference}. We'll assign a licensed partner and tell you when the report is ready.`,
+        link: `/verifications/${request.id}`,
+      });
     }
   } catch (error) {
     const reason = error instanceof Error ? error.message : "The purchase couldn't be applied.";
     await refund(payment.id, capturedNaira, `We couldn't apply your payment: ${reason}`);
   }
+}
+
+/** Refund a taken payment in full, e.g. when a paid verification is cancelled. */
+export async function refundPayment(paymentId: string, reason: string) {
+  const payment = await prisma.marketplacePayment.findUnique({ where: { id: paymentId } });
+  if (!payment || payment.status !== "SUCCEEDED") return false;
+  await refund(paymentId, payment.amount.toNumber(), reason);
+  return true;
 }
 
 /** Admin: record a refund made by hand in Paystack after the automatic one failed. */
@@ -321,6 +404,10 @@ export async function markRefunded(paymentId: string, adminId: string, note: str
       data: { status: "REFUNDED", refundedAt: now, metadata: { ...metadata, manualRefund: { by: adminId, note, at: now.toISOString() } } as Prisma.InputJsonValue },
     }),
     prisma.promotion.updateMany({ where: { paymentId, status: { not: "EXPIRED" } }, data: { status: "CANCELLED" } }),
+    prisma.verificationRequest.updateMany({
+      where: { paymentId, status: { notIn: ["COMPLETED", "CANCELLED"] } },
+      data: { status: "CANCELLED", cancelledAt: now, cancelReason: note },
+    }),
     prisma.adminAction.create({ data: { adminId, action: "MARKETPLACE_PAYMENT_REFUNDED", targetType: "MARKETPLACE_PAYMENT", targetId: paymentId, reason: note } }),
   ]);
   return { id: paymentId, status: "REFUNDED" };
@@ -342,6 +429,7 @@ const PUBLIC_SELECT = {
   refundedAt: true,
   createdAt: true,
   promotion: { select: { plan: true, status: true, startsAt: true, endsAt: true } },
+  verificationRequest: { select: { id: true, reference: true, package: true, status: true } },
 } satisfies Prisma.MarketplacePaymentSelect;
 
 export async function getByReference(reference: string, userId: string, role: UserRole) {

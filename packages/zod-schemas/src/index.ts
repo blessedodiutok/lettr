@@ -9,12 +9,17 @@ import {
   LandUse,
   ListerType,
   NIGERIAN_STATES,
+  FindingResult,
+  PartnerKind,
   PaymentPurpose,
   PromotionPlan,
   PropertyType,
   ReportReason,
   TitleType,
   VerificationKind,
+  VerificationOutcome,
+  VerificationPackage,
+  VerificationRequestStatus,
 } from '@lettr/types';
 import { MARKETPLACE_RULES } from '@lettr/utils';
 import { z } from 'zod';
@@ -489,4 +494,76 @@ export const VerificationCheckSchema = z
 export const UpdateVerificationCheckSchema = z.object({
   status: z.enum(['IN_PROGRESS', 'PASSED', 'FAILED', 'CANCELLED']),
   summary: z.string().trim().max(300).optional(),
+});
+
+// ─────────────────────────────────────────────
+// VERIFICATION REQUESTS AND PARTNERS (Stage C)
+// ─────────────────────────────────────────────
+
+/** A buyer or the lister orders a paid verification of a sale or land listing. */
+export const CreateVerificationRequestSchema = z.object({
+  listingId: CuidId,
+  package: z.enum(VerificationPackage, { message: 'Choose a verification package' }),
+  /** Anything the partner should know: a survey plan number, the seller's name on the deed. */
+  notes: z.string().trim().max(1000).optional(),
+});
+export type CreateVerificationRequestInput = z.infer<typeof CreateVerificationRequestSchema>;
+
+export const VerificationRequestQuerySchema = PaginationQuerySchema.extend({
+  status: z.enum(VerificationRequestStatus).optional(),
+});
+
+const FindingSchema = z.object({
+  kind: z.enum(['TITLE_DOCUMENT', 'REGISTRY_SEARCH', 'LAND_SURVEY', 'PHYSICAL_INSPECTION']),
+  result: z.enum(FindingResult),
+  note: z.string().trim().min(5, 'Say what was found').max(2000),
+  /** A registry search number, survey plan number or similar, for the record. */
+  reference: z.string().trim().max(120).optional(),
+});
+export type VerificationFindingInput = z.infer<typeof FindingSchema>;
+
+/** A partner's report. One finding for each check in the package. */
+export const SubmitVerificationReportSchema = z.object({
+  outcome: z.enum(VerificationOutcome),
+  summary: z.string().trim().min(10, 'Write a one-line summary').max(300),
+  findings: z.array(FindingSchema).min(1).max(8),
+  inspectedAt: z.coerce.date().optional(),
+});
+export type SubmitVerificationReportInput = z.infer<typeof SubmitVerificationReportSchema>;
+
+export const AssignVerificationSchema = z.object({ partnerId: CuidId });
+
+export const ReviewVerificationReportSchema = z.object({
+  decision: z.enum(['APPROVE', 'RETURN']),
+  note: z.string().trim().max(1000).optional(),
+}).refine((value) => value.decision === 'APPROVE' || (value.note?.length ?? 0) >= 10, {
+  message: 'Tell the partner what to fix',
+  path: ['note'],
+});
+
+export const CancelVerificationSchema = z.object({
+  reason: z.string().trim().min(10).max(500),
+});
+
+export const CreatePartnerSchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  kind: z.enum(PartnerKind),
+  licenceNumber: z.string().trim().min(3).max(60),
+  regulator: z.string().trim().min(2).max(80),
+  states: z.array(NigerianStateSchema).min(1, 'Choose at least one state'),
+  contactEmail: Email,
+  contactPhone: NigerianPhone.optional(),
+  notes: z.string().trim().max(1000).optional(),
+});
+export type CreatePartnerInput = z.infer<typeof CreatePartnerSchema>;
+
+export const UpdatePartnerSchema = CreatePartnerSchema.partial().extend({
+  isActive: z.boolean().optional(),
+});
+
+/** Creates a sign-in for someone at a partner firm. They set their own password by email. */
+export const AddPartnerMemberSchema = z.object({
+  firstName: z.string().trim().min(1).max(60),
+  lastName: z.string().trim().min(1).max(60),
+  email: Email,
 });

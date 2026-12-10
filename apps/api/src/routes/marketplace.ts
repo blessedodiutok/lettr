@@ -17,6 +17,7 @@ router.post("/payments", requireRole("LANDLORD"), validate({ body: InitiateMarke
 router.get("/payments", controller.myPayments);
 router.get("/payments/:reference", controller.getPayment);
 router.post("/payments/:reference/verify", controller.verifyPayment);
-router.post("/payments/:reference/simulate-success", requireRole("LANDLORD"), controller.simulateSuccess);
+// Any signed-in payer: buyers pay for verification reports. The service checks the payment is theirs.
+router.post("/payments/:reference/simulate-success", controller.simulateSuccess);
 
 export default router;

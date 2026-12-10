@@ -1,6 +1,13 @@
 // Base: /api/admin — every route requires an ADMIN account.
 
 import {
+  AddPartnerMemberSchema,
+  AssignVerificationSchema,
+  CancelVerificationSchema,
+  CreatePartnerSchema,
+  ReviewVerificationReportSchema,
+  UpdatePartnerSchema,
+  VerificationRequestQuerySchema,
   AdminListingQuerySchema,
   AdminListQuerySchema,
   ModerateListingSchema,
@@ -15,6 +22,7 @@ import {
 import { Router } from "express";
 import * as controller from "../controllers/admin.controller.js";
 import * as marketplace from "../controllers/marketplace.controller.js";
+import * as verification from "../controllers/verification.controller.js";
 import { authenticate } from "../middleware/auth.js";
 import { requireRole } from "../middleware/roles.js";
 import { validate } from "../middleware/validate.js";
@@ -44,5 +52,19 @@ router.patch("/marketplace-payments/:id/refunded", validate({ body: MarkRefunded
 router.get("/checks", list, marketplace.listChecks);
 router.post("/checks", validate({ body: VerificationCheckSchema }), marketplace.createCheck);
 router.patch("/checks/:id", validate({ body: UpdateVerificationCheckSchema }), marketplace.updateCheck);
+
+// Paid verification requests and partner firms (Stage C)
+router.get("/verification-requests", validate({ query: VerificationRequestQuerySchema }), verification.adminList);
+router.get("/verification-requests/:id", verification.adminGet);
+router.get("/verification-requests/:id/report-file", verification.reportFile);
+router.patch("/verification-requests/:id/assign", validate({ body: AssignVerificationSchema }), verification.assign);
+router.patch("/verification-requests/:id/review", validate({ body: ReviewVerificationReportSchema }), verification.review);
+router.patch("/verification-requests/:id/cancel", validate({ body: CancelVerificationSchema }), verification.cancel);
+router.get("/partners", verification.listPartners);
+router.post("/partners", validate({ body: CreatePartnerSchema }), verification.createPartner);
+router.patch("/partners/:id", validate({ body: UpdatePartnerSchema }), verification.updatePartner);
+router.post("/partners/:id/members", validate({ body: AddPartnerMemberSchema }), verification.addMember);
+router.post("/partners/:id/members/:userId/invite", verification.resendInvite);
+router.patch("/partners/:id/members/:userId/deactivate", verification.deactivateMember);
 
 export default router;

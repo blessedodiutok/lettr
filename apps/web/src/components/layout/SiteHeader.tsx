@@ -49,7 +49,7 @@ export function SiteHeader() {
           {status === "authenticated" && user ? (
             <>
               <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
-                <Link href={homeFor(user.role)}>{user.role === "LANDLORD" ? "Overview" : user.role === "ADMIN" ? "Admin" : "My home"}</Link>
+                <Link href={homeFor(user.role)}>{user.role === "LANDLORD" ? "Overview" : user.role === "ADMIN" ? "Admin" : user.role === "PARTNER" ? "Partner portal" : "My home"}</Link>
               </Button>
               <NotificationBell />
               <UserMenu />

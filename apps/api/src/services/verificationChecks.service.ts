@@ -1,7 +1,7 @@
 // Verification checks: the groundwork for title, survey and agent checks.
 // Today an admin records each check by hand (provider "LETTR"). Later a partner
 // firm or registry search fills in the same record, and a paid
-// VERIFICATION_REPORT purchase can create one. Only the one-line summary of a
+// Stage C verification request creates them when its report is approved. Only the one-line summary of a
 // PASSED check is ever shown publicly; findings stay private.
 
 import type { Prisma, VerificationCheckStatus, VerificationKind } from "@prisma/client";
@@ -68,10 +68,10 @@ export async function updateCheck(id: string, adminId: string, input: { status: 
   });
 }
 
-/** Passed, unexpired checks on a property, for the public listing page. */
+/** Passed, unexpired, public checks on a property, for the listing page. A buyer's own report is never public. */
 export function publicChecksFor(propertyId: string, now = new Date()) {
   return prisma.verificationCheck.findMany({
-    where: { propertyId, status: "PASSED", OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
+    where: { propertyId, status: "PASSED", isPublic: true, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
     select: { kind: true, summary: true, provider: true, completedAt: true },
     orderBy: { completedAt: "desc" },
   });

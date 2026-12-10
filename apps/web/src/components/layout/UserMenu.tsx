@@ -44,7 +44,7 @@ export function UserMenu() {
           <DropdownMenu.Separator className="my-1 h-px bg-line" />
           <DropdownMenu.Item asChild className={item}>
             <Link href={homeFor(user.role)}>
-              <LayoutDashboard className="size-4 text-muted" /> {user.role === "LANDLORD" ? "Overview" : user.role === "ADMIN" ? "Admin console" : "My home"}
+              <LayoutDashboard className="size-4 text-muted" /> {user.role === "LANDLORD" ? "Overview" : user.role === "PARTNER" ? "Partner portal" : user.role === "ADMIN" ? "Admin console" : "My home"}
             </Link>
           </DropdownMenu.Item>
           <DropdownMenu.Item asChild className={item}>

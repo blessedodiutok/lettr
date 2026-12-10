@@ -177,6 +177,22 @@ const DISPUTE_STATUS: Record<string, StatusMeta> = {
   REJECTED: { label: "Rejected", tone: "neutral" },
 };
 
+const VERIFICATION_REQUEST_STATUS: Record<string, StatusMeta> = {
+  AWAITING_PAYMENT: { label: "Awaiting payment", tone: "neutral" },
+  PAID: { label: "Finding a partner", tone: "info" },
+  ASSIGNED: { label: "With partner", tone: "info" },
+  IN_PROGRESS: { label: "In progress", tone: "warn" },
+  REPORT_SUBMITTED: { label: "Report in review", tone: "warn" },
+  COMPLETED: { label: "Report ready", tone: "ok" },
+  CANCELLED: { label: "Cancelled", tone: "neutral" },
+};
+
+const VERIFICATION_OUTCOME: Record<string, StatusMeta> = {
+  CLEAR: { label: "Clear", tone: "ok" },
+  ISSUES_FOUND: { label: "Problems found", tone: "bad" },
+  UNABLE_TO_VERIFY: { label: "Couldn't verify", tone: "warn" },
+};
+
 const STATUS_TABLES = {
   listing: LISTING_STATUS,
   inquiry: INQUIRY_STATUS,
@@ -186,6 +202,8 @@ const STATUS_TABLES = {
   marketplacePayment: MARKETPLACE_PAYMENT_STATUS,
   report: REPORT_STATUS,
   check: CHECK_STATUS,
+  verificationRequest: VERIFICATION_REQUEST_STATUS,
+  verificationOutcome: VERIFICATION_OUTCOME,
 } as const;
 
 export type StatusKind = keyof typeof STATUS_TABLES;
@@ -225,6 +243,67 @@ export const MARKETPLACE_RULES = {
   featuredSlots: 3,
   minSalePrice: 500_000,
   minLandSizeSqm: 50,
+} as const;
+
+// ─────────────────────────────────────────────
+// VERIFICATION PACKAGES (Stage C) — prices, partner fees and turnaround
+// Placeholder figures pending partner agreements; change them here only.
+// ─────────────────────────────────────────────
+
+export type VerificationPackageKey = "TITLE_SEARCH" | "SURVEY_CHECK" | "FULL_LAND_VERIFICATION";
+export type VerificationCheckKind = "TITLE_DOCUMENT" | "REGISTRY_SEARCH" | "LAND_SURVEY" | "PHYSICAL_INSPECTION";
+export type PartnerKindKey = "LAWYER" | "SURVEYOR" | "INSPECTOR" | "REGISTRY_AGENT";
+
+export interface VerificationPackageRule {
+  label: string;
+  description: string;
+  /** What the buyer or lister pays Lettr, in Naira. */
+  price: number;
+  /** What Lettr pays the partner firm for the work, in Naira. */
+  partnerFee: number;
+  /** Working days the partner has from assignment. */
+  turnaroundDays: number;
+  /** Each becomes one finding in the report and one verification check when approved. */
+  checks: readonly VerificationCheckKind[];
+  /** Partner firms that may take the work. */
+  partnerKinds: readonly PartnerKindKey[];
+}
+
+export const VERIFICATION_RULES = {
+  packages: {
+    TITLE_SEARCH: {
+      label: "Title search",
+      description: "A lawyer reviews the title document and searches the state land registry for the owner, encumbrances and government acquisition.",
+      price: 50_000,
+      partnerFee: 35_000,
+      turnaroundDays: 7,
+      checks: ["TITLE_DOCUMENT", "REGISTRY_SEARCH"],
+      partnerKinds: ["LAWYER", "REGISTRY_AGENT"],
+    },
+    SURVEY_CHECK: {
+      label: "Survey check",
+      description: "A registered surveyor charts the survey plan against state records and confirms the land is not under acquisition or committed.",
+      price: 60_000,
+      partnerFee: 42_000,
+      turnaroundDays: 10,
+      checks: ["LAND_SURVEY"],
+      partnerKinds: ["SURVEYOR"],
+    },
+    FULL_LAND_VERIFICATION: {
+      label: "Full land verification",
+      description: "Title search, survey charting and a site visit to confirm the boundaries and who is in possession.",
+      price: 120_000,
+      partnerFee: 85_000,
+      turnaroundDays: 14,
+      checks: ["TITLE_DOCUMENT", "REGISTRY_SEARCH", "LAND_SURVEY", "PHYSICAL_INSPECTION"],
+      partnerKinds: ["LAWYER", "SURVEYOR"],
+    },
+  } satisfies Record<VerificationPackageKey, VerificationPackageRule>,
+  /** A passed check is shown on the listing for this long; records go stale. */
+  checkValidityDays: 180,
+  /** Shown wherever a verification result is. */
+  disclaimer:
+    "A verification report records what a licensed partner found in official records and on site on the date shown. It is not a guarantee of title, and it does not replace your own lawyer's advice before you pay for property.",
 } as const;
 
 /** "LAND" → "land"; every other property type is a home. */

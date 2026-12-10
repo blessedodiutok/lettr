@@ -38,7 +38,7 @@ function Simulator() {
         <Button variant="accent" isLoading={simulate.isPending} onClick={() => simulate.mutate(undefined, { onSuccess: () => router.replace(result) })}>
           Simulate a successful payment
         </Button>
-        <Button variant="secondary" onClick={() => router.replace("/landlord/listings")}>
+        <Button variant="secondary" onClick={() => router.back()}>
           Cancel
         </Button>
       </div>

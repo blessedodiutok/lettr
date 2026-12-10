@@ -15,7 +15,7 @@ const shot = async (page: Page, name: string) => {
   await page.screenshot({ path: `${SHOTS}/${name}.png` });
 };
 
-async function viewAs(page: Page, label: "Tenant" | "Landlord" | "Admin", home: RegExp) {
+async function viewAs(page: Page, label: "Tenant" | "Landlord" | "Admin" | "Partner", home: RegExp) {
   await page.getByRole("group", { name: "View the demo as" }).getByRole("button", { name: label }).click();
   await expect(page).toHaveURL(home);
   await expect(page.getByRole("group", { name: "View the demo as" }).getByRole("button", { name: label })).toHaveAttribute("aria-pressed", "true");
@@ -198,6 +198,60 @@ test("the nightly job needs its secret, and restores the starting data", async (
   await page.goto("/messages");
   await page.getByRole("link", { name: /Lekki Phase 1/ }).first().click();
   await expect(page.getByText(/offered you this home/)).toBeVisible();
+});
+
+test("land verification: a partner reports, Lettr approves, the buyer reads it and orders another", async ({ page }) => {
+  const problems = watchForProblems(page);
+
+  // Partner: finish the title search that's in progress.
+  await page.goto("/demo");
+  await page.getByRole("button", { name: /Continue as verification partner/ }).click();
+  await expect(page).toHaveURL(/\/partner$/);
+  await page.getByRole("link", { name: /VR-DEMO02/ }).click();
+  await expect(page.getByRole("heading", { name: "Title search" })).toBeVisible();
+  await page.locator('input[type="file"]').setInputFiles({ name: "report.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF\n") });
+  await expect(page.getByRole("button", { name: "View uploaded file" })).toBeVisible();
+  const notes = page.getByLabel("What you found");
+  await notes.nth(0).fill("Certificate of Occupancy sighted; the name matches the seller.");
+  await notes.nth(1).fill("Registry search shows no mortgage, caveat or acquisition.");
+  await page.getByLabel("One-line summary").fill("Title is genuine and free of encumbrances.");
+  await page.getByRole("button", { name: "Submit to Lettr for review" }).click();
+  await expect(page.getByRole("heading", { name: "Submitted, waiting for Lettr" })).toBeVisible();
+  await shot(page, "demo-partner-report-submitted");
+
+  // Admin: approve it, and assign the paid request that's waiting.
+  await viewAs(page, "Admin", /\/admin$/);
+  await page.goto("/admin/verification-requests");
+  await page.getByLabel("Status", { exact: true }).selectOption("REPORT_SUBMITTED");
+  await page.getByRole("row", { name: /VR-DEMO02/ }).getByRole("link", { name: "Open" }).click();
+  await page.getByRole("button", { name: "Approve and release" }).click();
+  await expect(page.getByText("Report ready").first()).toBeVisible();
+  await page.goto("/admin/verification-requests");
+  await page.getByRole("row", { name: /VR-DEMO01/ }).getByRole("link", { name: "Open" }).click();
+  await page.getByLabel("Firm").selectOption({ index: 1 });
+  await page.getByRole("button", { name: "Assign", exact: true }).click();
+  await expect(page.getByText("With partner").first()).toBeVisible();
+  await shot(page, "demo-admin-verification-assigned");
+
+  // Buyer: read the approved report, then order a survey on another plot and pay (simulated).
+  await viewAs(page, "Tenant", /\/dashboard$/);
+  await page.goto("/verifications");
+  await page.getByRole("link", { name: /VR-DEMO02/ }).click();
+  await expect(page.getByText("Title is genuine and free of encumbrances.")).toBeVisible();
+  await expect(page.getByText("This report is private to you.")).toBeVisible();
+  await shot(page, "demo-buyer-report");
+
+  await page.goto("/listings?dealType=SALE&category=land");
+  await page.getByRole("link", { name: /commercial plot/i }).first().click();
+  await page.getByRole("button", { name: "Order full land verification" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Continue to payment" }).click();
+  await expect(page).toHaveURL(/\/checkout\/simulate/);
+  await page.getByRole("button", { name: "Simulate a successful payment" }).click();
+  await expect(page.getByRole("heading", { name: "Payment received" })).toBeVisible();
+  await page.getByRole("link", { name: "Follow your verification" }).click();
+  await expect(page.getByText("Finding a partner").first()).toBeVisible();
+
+  expect(problems).toEqual([]);
 });
 
 test("a visitor can reset once, and is then told to wait", async ({ page }) => {

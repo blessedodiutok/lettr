@@ -15,6 +15,7 @@ import { SaveButton } from "./ListingCard";
 import { ListingActions } from "./ListingActions";
 import { ListingGallery } from "./ListingGallery";
 import { ReportListing } from "./ReportListing";
+import { VerifyListing } from "./VerifyListing";
 
 function Fact({ icon: Icon, children }: { icon: typeof BedDouble; children: React.ReactNode }) {
   return (
@@ -69,7 +70,7 @@ function TitleAndChecks({ listing }: { listing: Listing }) {
           </li>
         ))}
       </ul>
-      <p className="mt-2 text-[13px] text-muted">A check by Lettr is not a legal search. Your own lawyer should still verify the title before you pay.</p>
+      <p className="mt-2 text-[13px] text-muted">Checks record what Lettr or a licensed partner found on the date shown. They are not a guarantee of title; your own lawyer should still advise you before you pay.</p>
     </section>
   );
 }
@@ -220,7 +221,10 @@ export function ListingDetail({ id, initial }: { id: string; initial?: Listing }
           )}
 
           {sale ? (
-            <TitleAndChecks listing={listing} />
+            <>
+              <TitleAndChecks listing={listing} />
+              <VerifyListing listing={listing} />
+            </>
           ) : (
             <section>
               <h2 className="text-lg font-semibold text-ink">House rules and requirements</h2>

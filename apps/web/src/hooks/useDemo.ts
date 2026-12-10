@@ -6,7 +6,7 @@ import type { Me } from "../lib/types";
 import { homeFor } from "../stores/authStore";
 import { toast } from "../stores/toastStore";
 
-export type DemoPersona = "tenant" | "landlord" | "admin";
+export type DemoPersona = "tenant" | "landlord" | "admin" | "partner";
 
 /** Sign in as a demo account. A full page load gives the new role a clean start. */
 export function useDemoLogin() {

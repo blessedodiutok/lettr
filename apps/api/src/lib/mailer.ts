@@ -141,6 +141,23 @@ export function passwordResetEmail(firstName: string, url: string): Omit<EmailPa
   };
 }
 
+/** Someone at a verification partner firm has been given a Lettr sign-in. */
+export function partnerInviteEmail(firstName: string, partnerName: string, url: string): Omit<EmailPayload, "to"> {
+  return {
+    subject: "Your Lettr partner account",
+    html: layout({
+      greeting: `Hi ${firstName},`,
+      paragraphs: [
+        `Lettr has set up a partner account for you at ${partnerName}. Verification work assigned to your firm will appear in the partner portal.`,
+        "Choose a password to sign in. The link works for 7 days.",
+      ],
+      action: { label: "Choose a password", url },
+      footnote: "If you weren't expecting this, reply to this email and we'll close the account.",
+    }),
+    text: `Lettr has set up a partner account for you at ${partnerName}. Choose a password (link valid for 7 days): ${url}`,
+  };
+}
+
 export function notificationEmail(
   firstName: string,
   title: string,

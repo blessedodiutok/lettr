@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 import { proxy } from "./proxy";
 
-function visit(path: string, role?: "tenant" | "landlord" | "admin") {
+function visit(path: string, role?: "tenant" | "landlord" | "admin" | "partner") {
   const request = new NextRequest(new URL(path, "http://localhost:3000"));
   if (role) request.cookies.set("lettr_role", role);
   const response = proxy(request);
@@ -20,12 +20,19 @@ describe("route guard", () => {
     expect(visit("/landlord/listings/new", "landlord")).toBeNull();
     expect(visit("/admin/disputes", "admin")).toBeNull();
     expect(visit("/messages", "landlord")).toBeNull();
+    expect(visit("/partner/requests/abc", "partner")).toBeNull();
+    expect(visit("/settings", "partner")).toBeNull();
+    // Buyers pay for verification reports, so checkout is for any signed-in role.
+    expect(visit("/checkout/simulate?reference=x", "tenant")).toBeNull();
+    expect(visit("/verifications/abc", "tenant")).toBeNull();
   });
 
   it("redirects a role away from another role's area", () => {
     expect(visit("/landlord/dashboard", "tenant")).toBe("http://localhost:3000/dashboard");
     expect(visit("/pay/listing-1", "landlord")).toBe("http://localhost:3000/landlord/dashboard");
     expect(visit("/admin", "tenant")).toBe("http://localhost:3000/dashboard");
+    expect(visit("/partner", "tenant")).toBe("http://localhost:3000/dashboard");
+    expect(visit("/admin", "partner")).toBe("http://localhost:3000/partner");
   });
 
   it("sends signed-in users from login to their home", () => {

@@ -54,7 +54,7 @@ export class Fixtures {
     return `${this.tag}.itest.lettr`;
   }
 
-  async user(role: "LANDLORD" | "TENANT" | "ADMIN", extra: { listerType?: "OWNER" | "AGENT" | "DEVELOPER" } = {}) {
+  async user(role: "LANDLORD" | "TENANT" | "ADMIN" | "PARTNER", extra: { listerType?: "OWNER" | "AGENT" | "DEVELOPER"; partnerId?: string } = {}) {
     const id = this.next();
     return this.prisma.user.create({
       data: {
@@ -62,7 +62,8 @@ export class Fixtures {
         email: `${id}@${this.emailDomain}`,
         passwordHash: "not-a-real-hash",
         role,
-        firstName: role === "ADMIN" ? "Ada" : role === "LANDLORD" ? "Lola" : "Tobi",
+        firstName: role === "ADMIN" ? "Ada" : role === "LANDLORD" ? "Lola" : role === "PARTNER" ? "Pat" : "Tobi",
+        partnerId: extra.partnerId,
         lastName: "Integration",
         isEmailVerified: true,
         ...(role === "LANDLORD" && {
@@ -127,6 +128,24 @@ export class Fixtures {
     });
   }
 
+  /** A verification partner firm with one member who can sign in. */
+  async partner(kind: "LAWYER" | "SURVEYOR" | "INSPECTOR" | "REGISTRY_AGENT", options: { states?: string[]; members?: number; isActive?: boolean } = {}) {
+    const partner = await this.prisma.verificationPartner.create({
+      data: {
+        name: `${this.tag} ${kind.toLowerCase()} firm ${this.next()}`,
+        kind,
+        licenceNumber: "TEST-0001",
+        regulator: kind === "SURVEYOR" ? "SURCON" : "NBA",
+        states: options.states ?? ["Lagos"],
+        contactEmail: `firm@${this.emailDomain}`,
+        isActive: options.isActive ?? true,
+      },
+    });
+    const members = [];
+    for (let i = 0; i < (options.members ?? 1); i += 1) members.push(await this.user("PARTNER", { partnerId: partner.id }));
+    return { partner, members };
+  }
+
   /** Deletes everything created under this run's tag, children first. */
   async cleanup() {
     const users = await this.prisma.user.findMany({ where: { email: { endsWith: `@${this.emailDomain}` } }, select: { id: true } });
@@ -135,6 +154,8 @@ export class Fixtures {
     const listings = await this.prisma.listing.findMany({ where: { landlordId: { in: userIds } }, select: { id: true, propertyId: true } });
     const listingIds = listings.map((l) => l.id);
     const propertyIds = listings.map((l) => l.propertyId);
+    await this.prisma.verificationCheck.deleteMany({ where: { request: { OR: [{ listingId: { in: listingIds } }, { requestedById: { in: userIds } }] } } });
+    await this.prisma.verificationRequest.deleteMany({ where: { OR: [{ listingId: { in: listingIds } }, { requestedById: { in: userIds } }] } });
     await this.prisma.listingReport.deleteMany({ where: { OR: [{ listingId: { in: listingIds } }, { reporterId: { in: userIds } }] } });
     await this.prisma.promotion.deleteMany({ where: { OR: [{ listingId: { in: listingIds } }, { purchasedById: { in: userIds } }] } });
     await this.prisma.marketplacePayment.deleteMany({ where: { userId: { in: userIds } } });
@@ -144,5 +165,6 @@ export class Fixtures {
     await this.prisma.listing.deleteMany({ where: { id: { in: listingIds } } });
     await this.prisma.property.deleteMany({ where: { id: { in: propertyIds } } });
     await this.prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await this.prisma.verificationPartner.deleteMany({ where: { name: { startsWith: `${this.tag} ` } } });
   }
 }

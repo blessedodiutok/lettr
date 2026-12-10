@@ -32,5 +32,6 @@ export const useAuthStore = create<AuthState>((set) => ({
 export function homeFor(role: Me["role"] | undefined): string {
   if (role === "LANDLORD") return "/landlord/dashboard";
   if (role === "ADMIN") return "/admin";
+  if (role === "PARTNER") return "/partner";
   return "/dashboard";
 }
