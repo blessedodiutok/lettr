@@ -169,14 +169,34 @@ describe("marketplace payments", () => {
     expect(paystack.refundTransaction).toHaveBeenCalledWith("LTR-MP-1", 1_000_000);
   });
 
-  it("adds a new promotion's days after one that is still running", async () => {
-    const promotedUntil = new Date(Date.now() + 3 * DAY);
+  it("records the promotion window the database computed (stacking is tested in src/integration)", async () => {
+    const endsAt = new Date(Date.now() + 10 * DAY);
+    const tx = { $queryRaw: vi.fn().mockResolvedValue([{ promotedUntil: endsAt }]), promotion: { update: vi.fn() } };
+    prisma.$transaction.mockImplementationOnce(async (fn: unknown) => (fn as (t: typeof tx) => Promise<unknown>)(tx));
     prisma.marketplacePayment.findUnique.mockResolvedValue({ ...payment, purpose: "PROMOTION", amount: { toNumber: () => 7_500 } });
     prisma.marketplacePayment.updateMany.mockResolvedValue({ count: 1 });
-    prisma.promotion.findUnique.mockResolvedValue({ id: "promo-1", plan: "FEATURED_7_DAYS", listingId: "listing-1", listing: { status: "ACTIVE", promotedUntil } });
+    prisma.promotion.findUnique.mockResolvedValue({ id: "promo-1", plan: "FEATURED_7_DAYS", listingId: "listing-1" });
     const { processMarketplaceCharge } = await import("./marketplacePayments.service.js");
     await processMarketplaceCharge("LTR-MP-1", charge(750_000));
-    expect(prisma.listing.update).toHaveBeenCalledWith({ where: { id: "listing-1" }, data: { promotedUntil: new Date(promotedUntil.getTime() + 7 * DAY) } });
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(tx.promotion.update).toHaveBeenCalledWith({
+      where: { id: "promo-1" },
+      data: { status: "ACTIVE", startsAt: new Date(endsAt.getTime() - 7 * DAY), endsAt },
+    });
+    expect(paystack.refundTransaction).not.toHaveBeenCalled();
+  });
+
+  it("refunds a promotion bought for a listing that is no longer live", async () => {
+    const tx = { $queryRaw: vi.fn().mockResolvedValue([]), promotion: { update: vi.fn() } };
+    prisma.$transaction.mockImplementationOnce(async (fn: unknown) => (fn as (t: typeof tx) => Promise<unknown>)(tx));
+    prisma.marketplacePayment.findUnique.mockResolvedValue({ ...payment, purpose: "PROMOTION", amount: { toNumber: () => 7_500 } });
+    prisma.marketplacePayment.findUniqueOrThrow.mockResolvedValue({ ...payment, purpose: "PROMOTION", metadata: {} });
+    prisma.marketplacePayment.updateMany.mockResolvedValue({ count: 1 });
+    prisma.promotion.findUnique.mockResolvedValue({ id: "promo-1", plan: "FEATURED_7_DAYS", listingId: "listing-1" });
+    const { processMarketplaceCharge } = await import("./marketplacePayments.service.js");
+    await processMarketplaceCharge("LTR-MP-1", charge(750_000));
+    expect(tx.promotion.update).not.toHaveBeenCalled();
+    expect(paystack.refundTransaction).toHaveBeenCalledWith("LTR-MP-1", 750_000);
   });
 });
 

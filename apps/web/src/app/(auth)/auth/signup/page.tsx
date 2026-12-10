@@ -21,7 +21,7 @@ type Values = z.input<typeof SignupSchema>;
 
 const ROLES = [
   { value: "TENANT", title: "I'm looking for a home", body: "Rent, or buy a home or land", icon: Home },
-  { value: "LANDLORD", title: "I'm letting a property", body: "Let or sell homes and land", icon: Building2 },
+  { value: "LANDLORD", title: "I'm letting or selling property", body: "Owners, agents and developers", icon: Building2 },
 ] as const;
 
 const LISTER_TYPES = [

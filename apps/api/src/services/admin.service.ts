@@ -256,6 +256,7 @@ export async function moderateListing(id: string, adminId: string, status: Extra
   if (status !== "ACTIVE") data.promotedUntil = null;
   const updated = await prisma.$transaction(async (tx) => {
     const result = await tx.listing.update({ where: { id }, data, select: { id: true, status: true } });
+    if (status !== "ACTIVE") await tx.promotion.updateMany({ where: { listingId: id, status: "ACTIVE" }, data: { status: "CANCELLED" } });
     await audit(tx, adminId, `LISTING_${status}`, { type: "LISTING", id }, reason);
     return result;
   });
@@ -405,6 +406,7 @@ export async function listMarketplacePayments(query: ListQuery) {
         paidAt: true,
         refundedAt: true,
         createdAt: true,
+        metadata: true,
         user: { select: { id: true, firstName: true, lastName: true, email: true } },
         promotion: { select: { plan: true, status: true, endsAt: true } },
       },

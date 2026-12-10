@@ -463,6 +463,11 @@ export const ResolveReportSchema = z.object({
   resolution: z.string().trim().min(10).max(500),
 });
 
+/** Admin records a refund made by hand in Paystack after the automatic one failed. */
+export const MarkRefundedSchema = z.object({
+  note: z.string().trim().min(5).max(500),
+});
+
 export const AdminListingQuerySchema = AdminListQuerySchema.extend({
   dealType: z.enum(DealType).optional(),
   flagged: queryBool,

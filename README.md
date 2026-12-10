@@ -16,6 +16,7 @@ This monorepo contains the API, the web app, the mobile app and the code they sh
 | [docs/API.md](docs/API.md) | Endpoints, with what changed in Stage B |
 | [docs/MARKETPLACE.md](docs/MARKETPLACE.md) | Sale and land listings, fees, promotions, moderation |
 | [docs/VERCEL.md](docs/VERCEL.md) | The live demo on Vercel's free plan, and how to deploy it |
+| [docs/BRANCHING.md](docs/BRANCHING.md) | Branches, preview databases and the checks before any merge |
 
 ```
 apps/

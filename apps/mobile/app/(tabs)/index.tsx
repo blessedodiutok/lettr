@@ -1,4 +1,4 @@
-// Explore: search, quick filters and results.
+// Explore: rent, buy or land; search, quick filters and results.
 
 import { Feather } from "@expo/vector-icons";
 import { Redirect } from "expo-router";
@@ -10,22 +10,66 @@ import { COLORS, EmptyState, ErrorBox, Skeleton } from "../../components/ui";
 import { useListingSearch } from "../../hooks/data";
 import { useAuthStore } from "../../stores/auth";
 
-const TYPES = [
-  { label: "All", value: "" },
-  { label: "Self-con", value: "SELF_CONTAINED" },
-  { label: "Mini flat", value: "MINI_FLAT" },
-  { label: "1 bed", value: "ONE_BEDROOM" },
-  { label: "2 bed", value: "TWO_BEDROOM" },
-  { label: "3 bed", value: "THREE_BEDROOM" },
-  { label: "Duplex", value: "DUPLEX" },
-];
+type Mode = "rent" | "buy" | "land";
+type Option = { label: string; value: string };
 
-const BUDGETS = [
-  { label: "Any budget", value: "" },
-  { label: "≤ ₦1m", value: "1000000" },
-  { label: "≤ ₦2.5m", value: "2500000" },
-  { label: "≤ ₦5m", value: "5000000" },
-];
+/** Each mode maps to the same search API as the web: rentals by default, sales by dealType and category. */
+const MODES: Record<Mode, { label: string; params: Record<string, string>; types: Option[]; budgets: Option[]; noun: [string, string]; note: string }> = {
+  rent: {
+    label: "Rent",
+    params: {},
+    types: [
+      { label: "All", value: "" },
+      { label: "Self-con", value: "SELF_CONTAINED" },
+      { label: "Mini flat", value: "MINI_FLAT" },
+      { label: "1 bed", value: "ONE_BEDROOM" },
+      { label: "2 bed", value: "TWO_BEDROOM" },
+      { label: "3 bed", value: "THREE_BEDROOM" },
+      { label: "Duplex", value: "DUPLEX" },
+    ],
+    budgets: [
+      { label: "Any budget", value: "" },
+      { label: "≤ ₦1m", value: "1000000" },
+      { label: "≤ ₦2.5m", value: "2500000" },
+      { label: "≤ ₦5m", value: "5000000" },
+    ],
+    noun: ["home", "homes"],
+    note: "prices per year",
+  },
+  buy: {
+    label: "Buy",
+    params: { dealType: "SALE", category: "homes" },
+    types: [
+      { label: "All", value: "" },
+      { label: "Terrace", value: "TERRACE" },
+      { label: "Semi-detached", value: "SEMI_DETACHED" },
+      { label: "Detached", value: "DETACHED" },
+      { label: "Duplex", value: "DUPLEX" },
+      { label: "3 bed", value: "THREE_BEDROOM" },
+    ],
+    budgets: [
+      { label: "Any budget", value: "" },
+      { label: "≤ ₦30m", value: "30000000" },
+      { label: "≤ ₦60m", value: "60000000" },
+      { label: "≤ ₦100m", value: "100000000" },
+    ],
+    noun: ["property for sale", "properties for sale"],
+    note: "asking prices",
+  },
+  land: {
+    label: "Land",
+    params: { dealType: "SALE", category: "land" },
+    types: [],
+    budgets: [
+      { label: "Any budget", value: "" },
+      { label: "≤ ₦10m", value: "10000000" },
+      { label: "≤ ₦25m", value: "25000000" },
+      { label: "≤ ₦50m", value: "50000000" },
+    ],
+    noun: ["plot", "plots"],
+    note: "asking prices",
+  },
+};
 
 function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
   return (
@@ -44,9 +88,16 @@ export default function ExploreScreen() {
   const role = useAuthStore((s) => s.user?.role);
   const [draft, setDraft] = useState("");
   const [q, setQ] = useState("");
+  const [mode, setMode] = useState<Mode>("rent");
   const [propertyType, setPropertyType] = useState("");
-  const [maxRent, setMaxRent] = useState("");
-  const search = useListingSearch({ q, propertyType, maxRent, limit: "30", sortBy: "newest" });
+  const [maxPrice, setMaxPrice] = useState("");
+  const config = MODES[mode];
+  const search = useListingSearch({ ...config.params, q, propertyType, maxPrice, limit: "30", sortBy: "newest" });
+  const switchMode = (next: Mode) => {
+    setMode(next);
+    setPropertyType("");
+    setMaxPrice("");
+  };
 
   if (role === "LANDLORD") return <Redirect href="/overview" />;
 
@@ -74,16 +125,31 @@ export default function ExploreScreen() {
             </Pressable>
           ) : null}
         </View>
+        <View accessibilityRole="tablist" className="mt-3 flex-row self-start rounded-full border border-line bg-surface p-1">
+          {(Object.keys(MODES) as Mode[]).map((key) => (
+            <Pressable
+              key={key}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: mode === key }}
+              onPress={() => switchMode(key)}
+              className={`h-9 justify-center rounded-full px-4 ${mode === key ? "bg-navy" : ""}`}
+            >
+              <Text className={`font-sans-medium text-sm ${mode === key ? "text-white" : "text-ink-2"}`}>{MODES[key].label}</Text>
+            </Pressable>
+          ))}
+        </View>
       </View>
       <View>
+        {config.types.length > 0 && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 8, paddingBottom: 8 }}>
+            {config.types.map((t) => (
+              <Chip key={t.value} label={t.label} active={propertyType === t.value} onPress={() => setPropertyType(t.value)} />
+            ))}
+          </ScrollView>
+        )}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
-          {TYPES.map((t) => (
-            <Chip key={t.value} label={t.label} active={propertyType === t.value} onPress={() => setPropertyType(t.value)} />
-          ))}
-        </ScrollView>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 8, paddingTop: 8 }}>
-          {BUDGETS.map((b) => (
-            <Chip key={b.value} label={b.label} active={maxRent === b.value} onPress={() => setMaxRent(b.value)} />
+          {config.budgets.map((b) => (
+            <Chip key={b.value} label={b.label} active={maxPrice === b.value} onPress={() => setMaxPrice(b.value)} />
           ))}
         </ScrollView>
       </View>
@@ -102,8 +168,12 @@ export default function ExploreScreen() {
           keyExtractor={(item) => item.id}
           contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 32 }}
           refreshControl={<RefreshControl refreshing={search.isRefetching} onRefresh={() => search.refetch()} />}
-          ListHeaderComponent={<Text className="font-sans text-sm text-muted">{search.data.pagination.total} homes · prices per year</Text>}
-          ListEmptyComponent={<EmptyState icon="search" title="No homes match" body="Try another area or a wider budget." />}
+          ListHeaderComponent={
+            <Text className="font-sans text-sm text-muted">
+              {search.data.pagination.total} {config.noun[search.data.pagination.total === 1 ? 0 : 1]} · {config.note}
+            </Text>
+          }
+          ListEmptyComponent={<EmptyState icon="search" title={`No ${config.noun[1]} match`} body="Try another area or a wider budget." />}
           renderItem={({ item }) => <ListingCard listing={item} />}
         />
       )}

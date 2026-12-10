@@ -8,6 +8,10 @@
 //  - Subscriptions and verification reports have a purpose already, so the
 //    ledger, webhook and admin views need no change when they launch.
 //  - Reservation deposits are refused: holding buyers' money needs legal sign-off.
+//  - Period extensions and promotions are added in one SQL statement each, so two
+//    payments applied at the same moment both count.
+//  - If Paystack refuses a refund, the payment is flagged for an admin to refund
+//    by hand (metadata.refundNeeded); it is never left looking settled.
 
 import { formatCurrency, MARKETPLACE_RULES, nairaToKobo, type PromotionPlanKey } from "@lettr/utils";
 import type { PaymentPurpose, Prisma, UserRole } from "@prisma/client";
@@ -89,6 +93,17 @@ async function quote(input: { purpose: PaymentPurpose; listingId: string; plan?:
   const details = plan ? MARKETPLACE_RULES.promotionPlans[plan] : undefined;
   if (!plan || !details) throw createError("Choose a promotion plan.", 400);
   if (listing.status !== "ACTIVE") throw createError("Only live listings can be featured.", 409, { code: "LISTING_NOT_LIVE" });
+  // Don't sell featured days a sale listing won't be live for.
+  const now = new Date();
+  const startsAt = listing.promotedUntil && listing.promotedUntil > now ? listing.promotedUntil : now;
+  const endsAt = new Date(startsAt.getTime() + details.days * DAY_MS);
+  if (listing.dealType === "SALE" && listing.expiresAt && endsAt > listing.expiresAt) {
+    throw createError(
+      `This listing is live until ${listing.expiresAt.toDateString()}, before the promotion would end. Extend the listing first, or choose a shorter promotion.`,
+      409,
+      { code: "PROMOTION_OUTLASTS_LISTING", data: { expiresAt: listing.expiresAt.toISOString() } },
+    );
+  }
   return {
     amount: details.price,
     description: `Featured for ${details.days} days: ${listing.property.title}`,
@@ -152,11 +167,34 @@ interface Charge {
   raw: Record<string, unknown>;
 }
 
+async function notifyAdmins(title: string, body: string) {
+  const admins = await prisma.user.findMany({ where: { role: "ADMIN", isActive: true }, select: { id: true } });
+  await Promise.all(admins.map((admin) => notify({ userId: admin.id, type: "SYSTEM", title, body, link: "/admin/marketplace" })));
+}
+
+function metadataOf(value: Prisma.JsonValue | null): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
+
 async function refund(paymentId: string, amountNaira: number, reason: string) {
   const payment = await prisma.marketplacePayment.findUniqueOrThrow({ where: { id: paymentId } });
-  await paystack.refundTransaction(payment.reference, nairaToKobo(amountNaira));
+  await prisma.promotion.updateMany({ where: { paymentId, status: { not: "ACTIVE" } }, data: { status: "CANCELLED" } });
+  try {
+    await paystack.refundTransaction(payment.reference, nairaToKobo(amountNaira));
+  } catch (error) {
+    // The money was taken and nothing was given for it. Keep a visible record until someone refunds it by hand.
+    const detail = error instanceof Error ? error.message : "Paystack refused the refund.";
+    await prisma.marketplacePayment.update({
+      where: { id: paymentId },
+      data: { metadata: { ...metadataOf(payment.metadata), refundNeeded: { amount: amountNaira, reason, error: detail, at: new Date().toISOString() } } as Prisma.InputJsonValue },
+    });
+    await notifyAdmins(
+      "Refund needs attention",
+      `${payment.reference}: ${reason} The automatic refund of ${formatCurrency(amountNaira)} failed (${detail}). Refund it in Paystack, then mark it refunded.`,
+    );
+    return;
+  }
   await prisma.marketplacePayment.update({ where: { id: paymentId }, data: { status: "REFUNDED", refundedAt: new Date() } });
-  await prisma.promotion.updateMany({ where: { paymentId }, data: { status: "CANCELLED" } });
   await notify({
     userId: payment.userId,
     type: "PAYMENT_FAILED",
@@ -165,12 +203,19 @@ async function refund(paymentId: string, amountNaira: number, reason: string) {
     link: "/landlord/listings",
     email: true,
   });
-  const admins = await prisma.user.findMany({ where: { role: "ADMIN", isActive: true }, select: { id: true } });
-  await Promise.all(
-    admins.map((admin) =>
-      notify({ userId: admin.id, type: "SYSTEM", title: "Marketplace payment refunded", body: `${payment.reference}: ${reason}`, link: "/admin/marketplace" }),
-    ),
-  );
+  await notifyAdmins("Marketplace payment refunded", `${payment.reference}: ${reason}`);
+}
+
+/** Adds the sale period on to the later of now and the current end, in one statement. */
+async function extendSalePeriod(listingId: string, now: Date) {
+  const rows = await prisma.$queryRaw<{ expiresAt: Date }[]>`
+    UPDATE "listings"
+    SET "expiresAt" = GREATEST(COALESCE("expiresAt", ${now}), ${now}) + make_interval(days => ${MARKETPLACE_RULES.saleListingDays}::int),
+        "updatedAt" = ${now}
+    WHERE "id" = ${listingId}
+    RETURNING "expiresAt"`;
+  if (!rows.length) throw new Error("Listing no longer exists.");
+  return rows[0]!.expiresAt;
 }
 
 /** Extends a live listing's sale period, or publishes it. */
@@ -178,11 +223,7 @@ async function applyListingFee(listingId: string, now: Date) {
   const listing = await listingsRepo.findListingById(listingId);
   if (!listing) throw new Error("Listing no longer exists.");
   if (listing.status === "ACTIVE" || listing.status === "PENDING_REVIEW") {
-    const from = listing.expiresAt && listing.expiresAt > now ? listing.expiresAt : now;
-    await prisma.listing.update({
-      where: { id: listingId },
-      data: { expiresAt: new Date(from.getTime() + MARKETPLACE_RULES.saleListingDays * DAY_MS) },
-    });
+    await extendSalePeriod(listingId, now);
     return listing.status;
   }
   const published = await publishPaidListing(listingId);
@@ -190,18 +231,24 @@ async function applyListingFee(listingId: string, now: Date) {
 }
 
 async function applyPromotion(paymentId: string, now: Date) {
-  const promotion = await prisma.promotion.findUnique({ where: { paymentId }, include: { listing: true } });
+  const promotion = await prisma.promotion.findUnique({ where: { paymentId } });
   if (!promotion) throw new Error("Promotion record missing.");
-  if (promotion.listing.status !== "ACTIVE") throw new Error("The listing is no longer live.");
   const days = MARKETPLACE_RULES.promotionPlans[promotion.plan as PromotionPlanKey].days;
-  // Buying again while featured adds the days on the end rather than overlapping.
-  const startsAt = promotion.listing.promotedUntil && promotion.listing.promotedUntil > now ? promotion.listing.promotedUntil : now;
-  const endsAt = new Date(startsAt.getTime() + days * DAY_MS);
-  await prisma.$transaction([
-    prisma.promotion.update({ where: { id: promotion.id }, data: { status: "ACTIVE", startsAt, endsAt } }),
-    prisma.listing.update({ where: { id: promotion.listingId }, data: { promotedUntil: endsAt } }),
-  ]);
-  return endsAt;
+  // Buying again while featured adds the days on the end rather than overlapping. One statement,
+  // so two promotions applied at once both count.
+  return prisma.$transaction(async (tx) => {
+    const rows = await tx.$queryRaw<{ promotedUntil: Date }[]>`
+      UPDATE "listings"
+      SET "promotedUntil" = GREATEST(COALESCE("promotedUntil", ${now}), ${now}) + make_interval(days => ${days}::int),
+          "updatedAt" = ${now}
+      WHERE "id" = ${promotion.listingId} AND "status" = 'ACTIVE'
+      RETURNING "promotedUntil"`;
+    if (!rows.length) throw new Error("The listing is no longer live.");
+    const endsAt = rows[0]!.promotedUntil;
+    const startsAt = new Date(endsAt.getTime() - days * DAY_MS);
+    await tx.promotion.update({ where: { id: promotion.id }, data: { status: "ACTIVE", startsAt, endsAt } });
+    return endsAt;
+  });
 }
 
 export async function processMarketplaceCharge(reference: string, charge: Charge): Promise<void> {
@@ -257,6 +304,26 @@ export async function processMarketplaceCharge(reference: string, charge: Charge
     const reason = error instanceof Error ? error.message : "The purchase couldn't be applied.";
     await refund(payment.id, capturedNaira, `We couldn't apply your payment: ${reason}`);
   }
+}
+
+/** Admin: record a refund made by hand in Paystack after the automatic one failed. */
+export async function markRefunded(paymentId: string, adminId: string, note: string) {
+  const payment = await prisma.marketplacePayment.findUnique({ where: { id: paymentId } });
+  if (!payment) throw createError("Payment not found.", 404);
+  if (payment.status === "REFUNDED") throw createError("This payment is already refunded.", 409);
+  if (payment.status !== "SUCCEEDED") throw createError("Only a payment that was taken can be refunded.", 409);
+  const now = new Date();
+  const metadata = metadataOf(payment.metadata);
+  delete metadata.refundNeeded;
+  await prisma.$transaction([
+    prisma.marketplacePayment.update({
+      where: { id: paymentId },
+      data: { status: "REFUNDED", refundedAt: now, metadata: { ...metadata, manualRefund: { by: adminId, note, at: now.toISOString() } } as Prisma.InputJsonValue },
+    }),
+    prisma.promotion.updateMany({ where: { paymentId, status: { not: "EXPIRED" } }, data: { status: "CANCELLED" } }),
+    prisma.adminAction.create({ data: { adminId, action: "MARKETPLACE_PAYMENT_REFUNDED", targetType: "MARKETPLACE_PAYMENT", targetId: paymentId, reason: note } }),
+  ]);
+  return { id: paymentId, status: "REFUNDED" };
 }
 
 // ── Reads, verification and local simulation ──────────────────────────────

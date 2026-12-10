@@ -1,9 +1,10 @@
 import { Feather } from "@expo/vector-icons";
-import { formatCurrency, formatCurrencyShort, formatListingPrice, formatPropertyType, getJourneySteps, type JourneyInput, type MoveInCost, optimizeImage } from "@lettr/utils";
+import { formatCurrency, formatCurrencyShort, formatListingPrice, getJourneySteps, type JourneyInput, type MoveInCost, optimizeImage } from "@lettr/utils";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { Pressable, Text, View } from "react-native";
 import { useToggleSave } from "../hooks/data";
+import { isSale, listerTypeLabel, propertyFacts, shortTitleType } from "../lib/marketplace";
 import type { Listing } from "../lib/types";
 import { useAuthStore } from "../stores/auth";
 import { COLORS } from "./ui";
@@ -31,6 +32,8 @@ export function ListingCard({ listing }: { listing: Listing }) {
   const { property } = listing;
   const cover = property.photos.find((p) => p.isCover) ?? property.photos[0];
   const verified = listing.landlord.landlordProfile?.verificationStatus === "VERIFIED";
+  const sale = isSale(listing);
+  const saleNote = sale ? [shortTitleType(property.titleType), listerTypeLabel(listing.landlord.landlordProfile?.listerType)].filter(Boolean).join(" · ") : "";
   return (
     <Pressable accessibilityRole="button" onPress={() => router.push(`/listing/${listing.id}`)} className="overflow-hidden rounded-xl border border-line bg-surface active:opacity-90">
       <View className="relative">
@@ -58,12 +61,19 @@ export function ListingCard({ listing }: { listing: Listing }) {
         <Text className="mt-0.5 font-sans text-[13px] text-muted">
           {property.neighbourhood} · {property.lga}
         </Text>
-        <Text className="mt-2 font-sans text-[13px] text-ink-2">
-          {[formatPropertyType(property.propertyType), property.bedrooms ? `${property.bedrooms} bed` : null, `${property.bathrooms} bath`].filter(Boolean).join(" · ")}
-        </Text>
-        <View className="mt-3 flex-row items-baseline justify-between">
-          <Text className="font-sans-bold text-lg text-ink">{formatListingPrice(listing)}</Text>
-          {listing.moveInCost && <Text className="font-sans text-xs text-muted">Move in {formatCurrencyShort(listing.moveInCost.total)}</Text>}
+        <Text className="mt-2 font-sans text-[13px] text-ink-2">{propertyFacts(listing).join(" · ")}</Text>
+        <View className="mt-3 flex-row items-baseline justify-between gap-2">
+          <Text className="font-sans-bold text-lg text-ink">
+            {formatListingPrice(listing)}
+            {sale && listing.isPriceNegotiable ? <Text className="font-sans text-xs text-muted"> neg.</Text> : null}
+          </Text>
+          {listing.moveInCost ? (
+            <Text className="font-sans text-xs text-muted">Move in {formatCurrencyShort(listing.moveInCost.total)}</Text>
+          ) : saleNote ? (
+            <Text numberOfLines={1} className="shrink font-sans text-xs text-muted">
+              {saleNote}
+            </Text>
+          ) : null}
         </View>
       </View>
     </Pressable>

@@ -17,6 +17,15 @@ export function samplePhotosFor(index: number, count: number): string[] {
   return Array.from({ length: count }, (_, i) => SAMPLE_PHOTO_URLS[(index * 3 + i) % SAMPLE_PHOTO_URLS.length]);
 }
 
+// Open land for the sample plots, so land listings don't show houses. Checked by eye on 10 December 2026.
+const landIds = ["1500382017468-9049fed747ef", "1586771107445-d3ca888129ff", "1560493676-04071c5f467b", "1470071459604-3b5ec3a7fe05"];
+export const SAMPLE_LAND_PHOTO_URLS = landIds.map((id) => `https://images.unsplash.com/photo-${id}`);
+
+/** A deterministic set of `count` land photos for listing number `index`. */
+export function sampleLandPhotosFor(index: number, count: number): string[] {
+  return Array.from({ length: count }, (_, i) => SAMPLE_LAND_PHOTO_URLS[(index + i) % SAMPLE_LAND_PHOTO_URLS.length]!);
+}
+
 export function randomSamplePhoto(): string {
   return SAMPLE_PHOTO_URLS[Math.floor(Math.random() * SAMPLE_PHOTO_URLS.length)];
 }

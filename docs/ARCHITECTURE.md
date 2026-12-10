@@ -70,6 +70,8 @@ Lister ─► /checkout/result ─► POST …/verify ─┴─► processMarket
 
 The webhook and the verify call can race, and Paystack retries webhooks. The conditional status update means only one of them applies the payment.
 
+Extending a sale period and stacking a promotion are each one SQL statement (`GREATEST(current end, now) + interval`), so two payments applied at the same moment both count. If Paystack refuses a refund, the payment keeps its `SUCCEEDED` status with `metadata.refundNeeded`, admins are notified, and **Admin → Marketplace → Mark refunded** records the manual refund.
+
 ### Moderation
 
 Publishing runs `moderationFlagsFor()`, which looks for scam phrases, contact details and duplicate addresses. For sale listings, a hold flag sends the listing to `PENDING_REVIEW`. Three open reports from different people do the same. Rentals record the flags but publish as before. Admin decisions go through `admin.service.ts` and `reports.service.ts`, and are written to `admin_actions`.
@@ -93,9 +95,9 @@ Search also checks `expiresAt` and `promotedUntil` against the current time. A l
 
 Paystack is configured only through environment variables, never in code:
 
-- **`PAYSTACK_SECRET_KEY`** is used for API calls, and for checking webhook signatures.
+- **`PAYSTACK_SECRET_KEY`** is used for API calls, and for checking webhook signatures. Paystack signs each webhook with it.
 - **`PAYSTACK_TRANSFER_ENABLED`** turns on payouts.
-- **`PAYSTACK_WEBHOOK_SECRET`** overrides the key used for signatures. Leave it empty, because Paystack signs webhooks with the secret key.
+- **`PAYSTACK_WEBHOOK_SECRET`** is ignored. It is still accepted so older configurations start, with a warning.
 - **`PAYSTACK_PUBLIC_KEY`** is accepted but unused. Checkout uses Paystack's hosted page, so no public key reaches the browser.
 
 ## Demo mode

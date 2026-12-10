@@ -39,13 +39,28 @@ const run = (command, extraEnv = {}) => execSync(command, { stdio: "inherit", en
 // Generating the client never connects, but Prisma's config needs a value to read.
 run(`${pnpm} --filter @lettr/api exec prisma generate`, noDatabase ? { DATABASE_URL: "postgresql://unused:unused@localhost:5432/unused" } : {});
 
-if (isProduction) {
+/** The database name in a connection string, or "" if there is none or it can't be read. */
+function databaseName(url) {
+  try {
+    return decodeURIComponent(new URL(url).pathname.replace(/^\//, ""));
+  } catch {
+    return "";
+  }
+}
+
+// A preview may change only a database of its own. Long-lived branches (development and the stage
+// branches) get one through branch-specific DATABASE_URL variables named lettr_preview_<branch>.
+// Every other preview shares the production database and must leave it alone.
+const previewDatabase = !isProduction && !noDatabase && databaseName(env.DATABASE_URL_UNPOOLED || env.DATABASE_URL).startsWith("lettr_preview_");
+
+if (isProduction || previewDatabase) {
+  if (previewDatabase) console.info(`This preview has its own database (${databaseName(env.DATABASE_URL)}), so it is migrated and seeded.`);
   // Migrations need a direct connection: Neon's pooled one can't hold their lock.
   run(`${pnpm} --filter @lettr/api exec prisma migrate deploy`, { DATABASE_URL: env.DATABASE_URL_UNPOOLED || env.DATABASE_URL });
   run(`${pnpm} --filter @lettr/api run demo:seed-if-empty`);
 } else {
-  // Preview deployments share the production database, so only production changes it.
-  console.info(`Skipping database changes on a ${target} deployment.`);
+  // Other previews share the production database, so only production changes it.
+  console.info(`Skipping database changes on a ${target} deployment that shares the production database.`);
 }
 
 run(`${pnpm} --filter @lettr/web build`);

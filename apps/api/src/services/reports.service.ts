@@ -105,6 +105,7 @@ export async function resolveReport(id: string, adminId: string, input: { action
         data: { status: "ACTIONED", resolution: input.resolution, resolvedById: adminId, resolvedAt: now },
       });
       await tx.listing.update({ where: { id: listing.id }, data: { status: "SUSPENDED", promotedUntil: null } });
+      await tx.promotion.updateMany({ where: { listingId: listing.id, status: "ACTIVE" }, data: { status: "CANCELLED" } });
     }
     await tx.adminAction.create({
       data: { adminId, action: `REPORT_${input.action}`, targetType: "LISTING_REPORT", targetId: id, reason: input.resolution, metadata: { listingId: listing.id } },

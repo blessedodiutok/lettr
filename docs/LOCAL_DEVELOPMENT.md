@@ -146,6 +146,25 @@ After changing `packages/types` or `packages/utils`, rebuild them before typeche
 pnpm --filter @lettr/types --filter @lettr/utils build && pnpm --filter @lettr/zod-schemas build
 ```
 
+### Integration tests (services against a real database)
+
+`apps/api/src/integration/` runs the real services against PostgreSQL. The suite covers:
+
+- the migration's constraints and rental-first search;
+- listing fees and promotions applied exactly once, including two at the same moment;
+- failed refunds and report holds.
+
+They are skipped unless `TEST_DATABASE_URL` is set. Use a throwaway database:
+
+```bash
+createdb lettr_integration
+cd apps/api
+DATABASE_URL="postgresql://lettr_user:lettr_dev_password@localhost:5432/lettr_integration?schema=public" pnpm exec prisma migrate deploy
+TEST_DATABASE_URL="postgresql://lettr_user:lettr_dev_password@localhost:5432/lettr_integration?schema=public" pnpm exec vitest run src/integration
+```
+
+**Check:** 14 tests pass. Each run creates its own records under a unique tag and deletes them afterwards. CI runs the suite in the end-to-end job.
+
 ### Browser tests (Playwright)
 
 Use a **separate, throwaway database**, because the tests create accounts and listings. Blank the service keys, so that nothing reaches Paystack, Cloudinary or a real mailbox.

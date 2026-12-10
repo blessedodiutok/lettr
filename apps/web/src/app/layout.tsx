@@ -1,12 +1,14 @@
 import type { Metadata, Viewport } from "next";
-import { DM_Sans, Newsreader } from "next/font/google";
+import localFont from "next/font/local";
 import { DemoBar } from "../components/demo/DemoBar";
 import { IS_DEMO } from "../lib/demo";
 import "./globals.css";
 import { Providers } from "./providers";
 
-const newsreader = Newsreader({ subsets: ["latin"], variable: "--font-newsreader", display: "swap", weight: ["400", "500", "600"] });
-const dmSans = DM_Sans({ subsets: ["latin"], variable: "--font-dm-sans", display: "swap", weight: ["400", "500", "600", "700"] });
+// Served from the repository (Latin variable fonts, SIL Open Font License) so builds never
+// depend on reaching Google Fonts, which failed several Vercel builds.
+const newsreader = localFont({ src: "../fonts/newsreader-latin-variable.woff2", variable: "--font-newsreader", display: "swap", weight: "400 600" });
+const dmSans = localFont({ src: "../fonts/dm-sans-latin-variable.woff2", variable: "--font-dm-sans", display: "swap", weight: "400 700" });
 
 const siteUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
